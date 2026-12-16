@@ -1,0 +1,76 @@
+{
+  "primary_dt_s": 0.0025,
+  "duration_s": 120.0,
+  "burn_s": 20.0,
+  "scenarios": [
+    {
+      "name": "default",
+      "wind": 8.5,
+      "ti": 0.12,
+      "seed": 1729
+    },
+    {
+      "name": "high_wind",
+      "wind": 15.0,
+      "ti": 0.05,
+      "seed": 1729
+    },
+    {
+      "name": "zero_wind",
+      "wind": 0.0,
+      "ti": 0.12,
+      "seed": 1729
+    },
+    {
+      "name": "low_wind",
+      "wind": 3.0,
+      "ti": 0.2,
+      "seed": 1729
+    },
+    {
+      "name": "steady_default",
+      "wind": 8.5,
+      "ti": 0.0,
+      "seed": 1729
+    },
+    {
+      "name": "steady_high",
+      "wind": 15.0,
+      "ti": 0.0,
+      "seed": 1729
+    }
+  ],
+  "candidate_ids": [
+    "TZ-001",
+    "TZ-002",
+    "TZ-003",
+    "TZ-004",
+    "TZ-005",
+    "TZ-025"
+  ],
+  "betz_cp": 0.5925925925925927,
+  "max_abs_energy_balance_error_w": 0.004456225681446439,
+  "panel_max_no_penetration_residual": 1.0710386825795627e-15,
+  "panel_n": [
+    8,
+    16,
+    32,
+    64,
+    128,
+    256
+  ],
+  "panel_angles_deg": [
+    2.0,
+    5.0,
+    8.0
+  ],
+  "primary_scenario_rows": 42,
+  "sensitivity_rows": 24,
+  "convergence_rows": 24,
+  "panel_rows": 18,
+  "notes": [
+    "Not CFD, FSI, measured wind, patent novelty or commercial output.",
+    "Synthetic gusts are deterministic and shared across candidates.",
+    "Capture area and 10 m\u00b2 envelope are separate; no ranking is based on browser Cp inputs."
+  ]
+}

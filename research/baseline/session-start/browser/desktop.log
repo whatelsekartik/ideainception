@@ -1,0 +1,9 @@
+{
+  "title": "Wind Turbine Atlas & Relative Efficiency Ranker",
+  "rows": 16,
+  "selected": "AeroLens Solar DAWT",
+  "rank": "RANK #01",
+  "score": "100.0%",
+  "note": "\n          CONCEPT TARGET · Cp 0.541 · PV 184 W · not validated\n          AEP 25,736 kWh/yr = wind 24,128 + PV 1,608 · illustrative\n        ",
+  "errors": []
+}

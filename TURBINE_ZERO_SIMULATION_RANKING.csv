@@ -1,0 +1,7 @@
+rank_default,id,name,net_default_w,net_high_w,cp_capture_default,cp_envelope_default,storage_rate_default_w,gate
+1,TZ-005,Self-pitching flexible-foil end-stop energy harvester (reference),33.77604757886517,98.90809606796093,0.04489685933295195,0.00897937186659039,0.08754423254724554,reference only; prior art and prescribed pitch/limiters; not a novelty claim
+2,TZ-025,Opposed-sail carousel with hydraulic ground pump,21.461979511656676,109.33475559730101,0.028528366822425037,0.005705673364485008,-0.013548727119301844,model-only; opposed sails and hydraulic extraction have prior art; not a winner claim
+3,TZ-004,Passive pitch-reversal cam on a wind pendulum,7.8967041942452605,23.23382914160744,0.014995293275937068,0.0020993410586311895,0.03532249517199682,model-only; validate in wind tunnel
+4,TZ-002,Twin-chamber pressure-differential diaphragm pump,6.74988727974983,30.814952541684185,0.012817567538255711,0.0017944594553557995,0.0012629006487787809,model-only; validate in wind tunnel
+5,TZ-003,Wake-pressure tap combiner with compliant delay cells,0.18051478513210442,1.8330950512255357,0.0007998317838176575,4.798990702905944e-05,0.0,model-only; validate in wind tunnel
+6,TZ-001,Wind-pressure inertial U-column rectifier,4.087434235566235e-07,1.1767266364821144e-06,2.173291110849093e-09,1.0866455554245464e-10,-4.811898912317648e-09,hold: no sustained rectification under assumed switch cost; residual is negligible at default

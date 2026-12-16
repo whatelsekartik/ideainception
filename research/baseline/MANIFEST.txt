@@ -1,0 +1,13 @@
+Original commit: 4c6b25627527ecc8d634b72b44e90826a792f8db
+
+Pre-mission working-tree status (before research archive creation):
+ M TURBINE_ZERO.md
+ M index.html
+?? tests/
+
+SHA-256:
+a787b8591545e44921b746f4006dca45ccb8fd1daf16e8036399b28ca9cddcf1  research/baseline/original/index.html
+3e60c6984b9b04e52b2e947051a9d03a3aafb927de81be1de96c268402b1f0f0  research/baseline/original/TURBINE_ZERO.md
+bf8ec3e4c4ba7d3e359010a5fba00fa0fb362525947b92cb20df2be05ae6cda5  research/baseline/session-start/index.html
+b3f3d37aff1d6076e84f7b8c59df3cb62be761dae966fe40e976f421863683e8  research/baseline/session-start/TURBINE_ZERO.md
+63a93c4625bc4f5e7802fe565013eee813ee0afd0e5ee6ae798d6a088763cb31  research/baseline/session-start/tests/model.test.cjs

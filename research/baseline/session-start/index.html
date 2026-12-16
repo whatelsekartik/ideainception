@@ -1,0 +1,4085 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#F7F4EC">
+  <title>Wind Turbine Atlas &amp; Relative Efficiency Ranker</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+  <style>
+    :root {
+      color-scheme: light;
+      --paper: #F7F4EC;
+      --paper-soft: #EFEAE0;
+      --grid: #E4DFD3;
+      --rule: #D6CFC0;
+      --ink: #1A1917;
+      --muted: #6E685E;
+      --sienna: #B84A27;
+      --teal: #1E5F63;
+      --serif: "Instrument Serif", Georgia, "Times New Roman", serif;
+      --mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      padding: 0;
+      background: var(--paper);
+      color: var(--ink);
+      font-family: var(--mono);
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    body {
+      overflow: hidden;
+    }
+
+    button, input {
+      font: inherit;
+      color: inherit;
+    }
+
+    .atlas-shell {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) clamp(304px, 25vw, 368px);
+      width: 100%;
+      height: 100dvh;
+      min-height: 0;
+    }
+
+    /* ── 3D Viewport (75%) ── */
+    .viewport-pane {
+      position: relative;
+      min-width: 0;
+      min-height: 0;
+      overflow: hidden;
+      background-color: var(--paper);
+      background-image:
+        linear-gradient(to right, rgba(228, 223, 211, 0.55) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(228, 223, 211, 0.55) 1px, transparent 1px);
+      background-size: 32px 32px;
+      animation: plateIn 520ms cubic-bezier(.2,.7,.2,1) both;
+    }
+
+    #atlas-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      outline: none;
+      cursor: grab;
+    }
+
+    #atlas-canvas:active {
+      cursor: grabbing;
+    }
+
+    /* Subtle hairline drafting corner marks */
+    .corner-mark {
+      position: absolute;
+      width: 10px;
+      height: 10px;
+      pointer-events: none;
+      z-index: 2;
+      border-color: #BEB7A8;
+      border-style: solid;
+      border-width: 0;
+    }
+    .corner-mark.tr { top: 18px; right: 18px; border-top-width: 1px; border-right-width: 1px; }
+    .corner-mark.tl { top: 18px; left: 18px; border-top-width: 1px; border-left-width: 1px; }
+
+    /* ── Top-Left Title Plate ── */
+    .title-plate {
+      position: absolute;
+      top: 26px;
+      left: 28px;
+      z-index: 3;
+      max-width: min(560px, calc(100% - 56px));
+      pointer-events: none;
+      padding: 4px 10px 6px 2px;
+      background: rgba(247, 244, 236, 0.78);
+    }
+
+    .plate-meta {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 0 0 6px;
+      font-size: 10px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--muted);
+      line-height: 1;
+    }
+
+    .rank-tag {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 6px;
+      border: 1px solid var(--ink);
+      color: var(--ink);
+      font-weight: 500;
+      letter-spacing: 0.1em;
+    }
+
+    .rank-tag.is-top {
+      border-color: var(--sienna);
+      background: var(--sienna);
+      color: var(--paper);
+    }
+
+    .plate-rule {
+      width: 18px;
+      height: 1px;
+      background: #BEB7A8;
+    }
+
+    .archetype-title {
+      margin: 0;
+      font-family: var(--serif);
+      font-size: clamp(28px, 3.1vw, 44px);
+      font-weight: 400;
+      letter-spacing: -0.015em;
+      line-height: 0.98;
+      color: var(--ink);
+    }
+
+    .archetype-mechanism {
+      margin: 7px 0 0;
+      font-family: var(--serif);
+      font-style: italic;
+      font-size: clamp(14px, 1.25vw, 17px);
+      line-height: 1.25;
+      color: #4D4840;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .archetype-mechanism.is-concept { white-space: normal; }
+
+    .model-note {
+      margin: 7px 0 0;
+      max-width: 510px;
+      color: var(--teal);
+      font-size: 9px;
+      line-height: 1.45;
+      letter-spacing: 0.015em;
+    }
+
+    .model-note.is-reference { color: var(--sienna); }
+    .model-note span { display: block; }
+    .model-note strong { font-weight: 500; }
+
+    /* ── Wind Direction Legend (top-right, minimal) ── */
+    .flow-key {
+      position: absolute;
+      top: 28px;
+      right: 30px;
+      z-index: 3;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 9px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--teal);
+      pointer-events: none;
+      background: rgba(247, 244, 236, 0.72);
+      padding: 2px 5px;
+    }
+
+    .flow-arrow {
+      position: relative;
+      display: inline-block;
+      width: 24px;
+      height: 1px;
+      background: var(--teal);
+    }
+
+    .flow-arrow::after {
+      content: "";
+      position: absolute;
+      right: 0;
+      top: -2.5px;
+      width: 5px;
+      height: 5px;
+      border-top: 1px solid var(--teal);
+      border-right: 1px solid var(--teal);
+      transform: rotate(45deg);
+    }
+
+    /* ── Bottom Telemetry Strip ── */
+    .telemetry-strip {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 3;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      border-top: 1px solid var(--rule);
+      background: rgba(247, 244, 236, 0.92);
+      backdrop-filter: blur(2px);
+    }
+
+    .telemetry-cell {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      padding: 11px 20px 12px;
+      border-right: 1px solid var(--rule);
+      min-width: 0;
+    }
+
+    .telemetry-cell:last-child {
+      border-right: 0;
+    }
+
+    .telemetry-label {
+      font-size: 9px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--muted);
+      line-height: 1.2;
+      white-space: nowrap;
+    }
+
+    .telemetry-value {
+      margin-top: 3px;
+      font-size: clamp(16px, 1.5vw, 21px);
+      font-weight: 500;
+      letter-spacing: -0.02em;
+      line-height: 1.1;
+      color: var(--ink);
+      white-space: nowrap;
+    }
+
+    .telemetry-value.is-accent {
+      color: var(--sienna);
+    }
+
+    .telemetry-unit {
+      font-size: 10px;
+      font-weight: 400;
+      color: var(--muted);
+      margin-left: 3px;
+      letter-spacing: 0;
+    }
+
+    /* ── Compact Ranker Sidebar (25%) ── */
+    .sidebar {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      min-height: 0;
+      border-left: 1px solid var(--rule);
+      background: var(--paper);
+      z-index: 4;
+      animation: plateIn 560ms 60ms cubic-bezier(.2,.7,.2,1) both;
+    }
+
+    .sidebar-brand {
+      padding: 16px 20px 13px;
+      border-bottom: 1px solid var(--rule);
+    }
+
+    .brand-eyebrow {
+      margin: 0;
+      font-size: 9px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .brand-title {
+      margin: 2px 0 0;
+      font-family: var(--serif);
+      font-size: 22px;
+      font-weight: 400;
+      line-height: 1.05;
+      letter-spacing: -0.01em;
+    }
+
+    /* Minimal Controls (2 sliders + 2 buttons) */
+    .controls-block {
+      padding: 14px 20px 15px;
+      border-bottom: 1px solid var(--rule);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .slider-row {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .slider-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 10px;
+      letter-spacing: 0.04em;
+    }
+
+    .slider-name {
+      color: var(--ink);
+      text-transform: uppercase;
+      letter-spacing: 0.09em;
+      font-size: 9.5px;
+    }
+
+    .slider-val {
+      color: var(--ink);
+      font-weight: 500;
+      font-size: 11px;
+    }
+
+    .slider-val span {
+      color: var(--muted);
+      font-weight: 400;
+      font-size: 9.5px;
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 16px;
+      margin: 0;
+      background: transparent;
+      cursor: ew-resize;
+    }
+
+    input[type="range"]::-webkit-slider-runnable-track {
+      height: 1px;
+      background: #B8B1A3;
+    }
+
+    input[type="range"]::-moz-range-track {
+      height: 1px;
+      background: #B8B1A3;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 11px;
+      height: 11px;
+      margin-top: -5px;
+      border-radius: 50%;
+      border: 1.5px solid var(--ink);
+      background: var(--paper);
+      transition: transform 120ms ease, background-color 120ms ease;
+    }
+
+    input[type="range"]::-moz-range-thumb {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      border: 1.5px solid var(--ink);
+      background: var(--paper);
+    }
+
+    input[type="range"]:hover::-webkit-slider-thumb {
+      background: var(--ink);
+    }
+
+    input[type="range"]:focus-visible {
+      outline: 1px solid var(--ink);
+      outline-offset: 2px;
+    }
+
+    .btn-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 2px;
+    }
+
+    .ctrl-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      height: 31px;
+      padding: 0 10px;
+      border: 1px solid var(--ink);
+      border-radius: 0;
+      background: transparent;
+      font-size: 10px;
+      letter-spacing: 0.09em;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: background-color 140ms ease, color 140ms ease;
+    }
+
+    .ctrl-btn:hover {
+      background: var(--paper-soft);
+    }
+
+    .ctrl-btn.primary {
+      background: var(--ink);
+      color: var(--paper);
+    }
+
+    .ctrl-btn.primary:hover {
+      background: #33302B;
+    }
+
+    .ctrl-btn:focus-visible {
+      outline: 1px solid var(--sienna);
+      outline-offset: 2px;
+    }
+
+    .glyph-pause {
+      display: inline-block;
+      width: 7px;
+      height: 9px;
+      border-left: 1.5px solid currentColor;
+      border-right: 1.5px solid currentColor;
+    }
+
+    .glyph-pause.is-play {
+      width: 0;
+      height: 0;
+      border-left: 7px solid currentColor;
+      border-right: 0;
+      border-top: 4.5px solid transparent;
+      border-bottom: 4.5px solid transparent;
+      margin-left: 1px;
+    }
+
+    /* Ranker List Header */
+    .ranker-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 10px 20px 8px;
+      border-bottom: 1px solid var(--grid);
+    }
+
+    .ranker-title {
+      font-size: 9px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .sort-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+    }
+
+    .sort-btn {
+      border: 0;
+      background: transparent;
+      padding: 2px 5px;
+      font-size: 9px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--muted);
+      cursor: pointer;
+      border-bottom: 1px solid transparent;
+    }
+
+    .sort-btn:hover { color: var(--ink); }
+
+    .sort-btn.is-active {
+      color: var(--ink);
+      border-bottom-color: var(--sienna);
+      font-weight: 500;
+    }
+
+    /* Ranker List */
+    .ranker-list {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-y: auto;
+      scrollbar-width: thin;
+      scrollbar-color: #C7C0B2 transparent;
+    }
+
+    .ranker-list::-webkit-scrollbar { width: 5px; }
+    .ranker-list::-webkit-scrollbar-track { background: transparent; }
+    .ranker-list::-webkit-scrollbar-thumb { background: #C7C0B2; }
+
+    .rank-item {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      width: 100%;
+      padding: 7px 20px 8px 18px;
+      border: 0;
+      border-left: 2px solid transparent;
+      border-bottom: 1px solid #EAE5DA;
+      background: transparent;
+      text-align: left;
+      cursor: pointer;
+      transition: background-color 120ms ease, border-color 120ms ease;
+    }
+
+    .rank-item:hover {
+      background: #F1EDE3;
+    }
+
+    .rank-item.is-selected {
+      background: var(--paper-soft);
+      border-left-color: var(--sienna);
+    }
+
+    .rank-item:focus-visible {
+      outline: 1px solid var(--ink);
+      outline-offset: -2px;
+    }
+
+    .rank-row-top {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+      line-height: 1.2;
+    }
+
+    .rank-left {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .rank-num {
+      flex: 0 0 auto;
+      font-size: 9.5px;
+      color: var(--muted);
+      width: 18px;
+    }
+
+    .rank-item.is-first .rank-num {
+      color: var(--sienna);
+      font-weight: 500;
+    }
+
+    .rank-name {
+      font-family: var(--serif);
+      font-size: 15.5px;
+      color: var(--ink);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      letter-spacing: -0.005em;
+    }
+
+    .rank-item.is-selected .rank-name {
+      color: var(--sienna);
+    }
+
+    .rank-score {
+      flex: 0 0 auto;
+      font-size: 10.5px;
+      color: var(--ink);
+      font-weight: 500;
+    }
+
+    .rank-item.is-first .rank-score {
+      color: var(--sienna);
+    }
+
+    .rank-bar-track {
+      position: relative;
+      height: 1.5px;
+      background: var(--grid);
+      margin-left: 26px;
+      width: calc(100% - 26px);
+      overflow: hidden;
+    }
+
+    .rank-bar-fill {
+      position: absolute;
+      inset: 0 auto 0 0;
+      width: 0%;
+      background: var(--ink);
+      transition: width 240ms cubic-bezier(.2,.7,.2,1), background-color 160ms ease;
+    }
+
+    .rank-item.is-first .rank-bar-fill,
+    .rank-item.is-selected .rank-bar-fill {
+      background: var(--sienna);
+    }
+
+    .sidebar-foot {
+      padding: 8px 20px 10px;
+      border-top: 1px solid var(--rule);
+      font-size: 8.5px;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      line-height: 1.4;
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .webgl-fallback {
+      position: absolute;
+      inset: 50% auto auto 50%;
+      transform: translate(-50%, -50%);
+      display: none;
+      max-width: 340px;
+      text-align: center;
+      font-family: var(--serif);
+      font-size: 19px;
+      line-height: 1.4;
+      color: var(--ink);
+      padding: 16px;
+      background: var(--paper);
+      border: 1px solid var(--rule);
+      z-index: 10;
+    }
+
+    @keyframes plateIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    @media (max-width: 900px) {
+      body { overflow: auto; }
+      .atlas-shell {
+        display: flex;
+        flex-direction: column;
+        height: auto;
+        min-height: 100svh;
+      }
+      .viewport-pane {
+        flex: 0 0 60svh;
+        min-height: 410px;
+      }
+      .sidebar {
+        border-left: 0;
+        border-top: 1px solid var(--rule);
+      }
+      .ranker-list {
+        max-height: 460px;
+      }
+      .title-plate {
+        top: 16px;
+        left: 16px;
+        max-width: calc(100% - 32px);
+      }
+      .flow-key {
+        display: none;
+      }
+      .telemetry-cell {
+        padding: 9px 12px 10px;
+      }
+      .telemetry-value {
+        font-size: 15px;
+      }
+    }
+
+    @media (max-width: 520px) {
+      .telemetry-strip {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .telemetry-cell:nth-child(2) { border-right: 0; }
+      .telemetry-cell:nth-child(1),
+      .telemetry-cell:nth-child(2) { border-bottom: 1px solid var(--rule); }
+      .archetype-mechanism {
+        white-space: normal;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="atlas-shell">
+    <!-- 75% 3D WebGL Viewport -->
+    <main class="viewport-pane" id="viewport" aria-label="3D wind turbine technical sketch viewport">
+      <canvas id="atlas-canvas" tabindex="0" aria-label="Interactive 3D wind turbine model. Drag to orbit, right-drag to pan, scroll to zoom."></canvas>
+
+      <div class="corner-mark tl" aria-hidden="true"></div>
+      <div class="corner-mark tr" aria-hidden="true"></div>
+
+      <!-- Top-Left Title Plate -->
+      <header class="title-plate" aria-live="polite">
+        <p class="plate-meta">
+          <span class="rank-tag is-top" id="plate-rank">RANK #01</span>
+          <span class="plate-rule" aria-hidden="true"></span>
+          <span id="plate-index">PLATE 16 / 16</span>
+        </p>
+        <h1 class="archetype-title" id="plate-name">AeroLens Solar DAWT</h1>
+        <p class="archetype-mechanism is-concept" id="plate-mechanism">Yaw-tracked flanged diffuser, rear swirl-recovery stator and a separate 6 m² solar apron.</p>
+        <p class="model-note" id="model-note">
+          <span id="model-note-status"><strong>CONCEPT TARGET</strong> · Cp 0.541 · PV 184 W · not validated</span>
+          <span id="model-note-energy">Relative AEP includes wind + solar; figures are illustrative.</span>
+        </p>
+      </header>
+
+      <div class="flow-key" aria-hidden="true">
+        <span>V<sub>∞</sub></span>
+        <span class="flow-arrow"></span>
+        <span id="flow-key-label">8.5 m/s</span>
+      </div>
+
+      <!-- Bottom Telemetry Strip -->
+      <section class="telemetry-strip" aria-label="Live turbine telemetry">
+        <div class="telemetry-cell">
+          <span class="telemetry-label">Power</span>
+          <output class="telemetry-value" id="tel-power">0<span class="telemetry-unit">W</span></output>
+        </div>
+        <div class="telemetry-cell">
+          <span class="telemetry-label">Effective C<sub>p</sub></span>
+          <output class="telemetry-value" id="tel-cp">0.000<span class="telemetry-unit">/ 0.593</span></output>
+        </div>
+        <div class="telemetry-cell">
+          <span class="telemetry-label" id="tel-rpm-label">Rotor Speed</span>
+          <output class="telemetry-value" id="tel-rpm">0<span class="telemetry-unit">RPM</span></output>
+        </div>
+        <div class="telemetry-cell">
+          <span class="telemetry-label" title="AEP relative to the highest modeled total, including wind and solar where present">Relative AEP</span>
+          <output class="telemetry-value is-accent" id="tel-score">100.0<span class="telemetry-unit">%</span></output>
+        </div>
+      </section>
+
+      <div class="webgl-fallback" id="webgl-fallback" role="status">
+        WebGL is unavailable in this browser. Enable hardware acceleration to inspect the 3D Wind Turbine Atlas.
+      </div>
+    </main>
+
+    <!-- 25% Compact Ranker Sidebar -->
+    <aside class="sidebar" aria-label="Efficiency ranker and wind controls">
+      <div class="sidebar-brand">
+        <p class="brand-eyebrow" id="archetype-count">Comparative Monograph · 16 Archetypes</p>
+        <h2 class="brand-title">Wind Turbine Atlas</h2>
+      </div>
+
+      <section class="controls-block" aria-label="Flow parameters">
+        <div class="slider-row">
+          <label class="slider-head" for="wind-slider">
+            <span class="slider-name">Wind Speed (V̄)</span>
+            <output class="slider-val" id="wind-val" for="wind-slider">8.5 <span>m/s</span></output>
+          </label>
+          <input id="wind-slider" type="range" min="0" max="15" step="0.1" value="8.5">
+        </div>
+
+        <div class="slider-row">
+          <label class="slider-head" for="ti-slider">
+            <span class="slider-name">Turbulence Intensity</span>
+            <output class="slider-val" id="ti-val" for="ti-slider">12 <span>%</span></output>
+          </label>
+          <input id="ti-slider" type="range" min="5" max="35" step="1" value="12">
+        </div>
+
+        <div class="btn-row" role="group" aria-label="Playback and camera">
+          <button class="ctrl-btn primary" id="play-btn" type="button" aria-pressed="true">
+            <span class="glyph-pause" id="play-glyph" aria-hidden="true"></span>
+            <span id="play-text">Pause</span>
+          </button>
+          <button class="ctrl-btn" id="reset-btn" type="button">Reset View</button>
+        </div>
+      </section>
+
+      <div class="ranker-head">
+        <span class="ranker-title" title="Annual energy includes wind and solar where present; values are modeled, not validated">Weibull AEP · wind + PV</span>
+        <div class="sort-group" role="group" aria-label="Sort ranking">
+          <button class="sort-btn is-active" data-sort="aep" type="button" title="Sort by Weibull AEP Relative Score">AEP %</button>
+          <button class="sort-btn" data-sort="cp" type="button" title="Sort by Effective Cp">Cₚ</button>
+          <button class="sort-btn" data-sort="power" type="button" title="Sort by Instantaneous Power">W</button>
+        </div>
+      </div>
+
+      <div class="ranker-list" id="ranker-list" role="listbox" aria-label="Wind turbine archetypes"></div>
+
+      <footer class="sidebar-foot">
+        <span>A<sub>ref</sub> = 10 m² · ρ = 1.225 kg/m³</span>
+        <span id="weibull-note">k = 1.97</span>
+      </footer>
+    </aside>
+  </div>
+
+  <script type="module">
+    import * as THREE from "three";
+    import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // 1. Constants & Palette
+    // ─────────────────────────────────────────────────────────────────────────
+    const PALETTE = {
+      paper: 0xF7F4EC,
+      paperShade: 0xEAE3D4,
+      paperDark: 0xDDD4C2,
+      grid: 0xE4DFD3,
+      ink: 0x1A1917,
+      muted: 0x7A7367,
+      sienna: 0xB84A27,
+      teal: 0x1E5F63,
+      pvTint: 0xD8DFDC
+    };
+
+    const RHO = 1.225;          // kg/m³ (sea-level ISA)
+    const A_REF = 10.0;         // m² standardized frontal reference area
+    const R_EQ = Math.sqrt(A_REF / Math.PI); // ≈ 1.784 m equivalent disk radius
+    const BETZ_LIMIT = 0.593;   // reference benchmark, not a claim of a universal shrouded limit
+
+    // AeroLens is a concept target, not a measured/CFD result. The loss budget and
+    // solar assumptions are explicit so they can be changed without hiding the basis.
+    const AEROLENS_ASSUMPTIONS = {
+      idealCp: BETZ_LIMIT,
+      rotorCapture: 0.95,
+      drivetrainEfficiency: 0.97,
+      ductEfficiency: 0.99,
+      pvArea: 6.0,                // m², separate solar apron, not wind capture area
+      meanIrradiance: 180,        // W/m², illustrative 24-hour annual mean
+      pvEfficiency: 0.20,
+      pvSystemEfficiency: 0.85
+    };
+    const AEROLENS_CP = AEROLENS_ASSUMPTIONS.idealCp
+      * AEROLENS_ASSUMPTIONS.rotorCapture
+      * AEROLENS_ASSUMPTIONS.drivetrainEfficiency
+      * AEROLENS_ASSUMPTIONS.ductEfficiency;
+    const AEROLENS_PV = AEROLENS_ASSUMPTIONS.pvArea
+      * AEROLENS_ASSUMPTIONS.meanIrradiance
+      * AEROLENS_ASSUMPTIONS.pvEfficiency
+      * AEROLENS_ASSUMPTIONS.pvSystemEfficiency;
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // 2. Wind Turbine Archetypes (Aerodynamic & Benchmark Parameters)
+    //    cpPeak is referenced to the frontal envelope A_REF; values are assumptions.
+    //    yawGamma governs urban turbulence / yaw-lag loss on η_TI.
+    // ─────────────────────────────────────────────────────────────────────────
+    const ARCHETYPES = [
+      {
+        id: "shrouded-hybrid-vawt",
+        plate: "01",
+        name: "Shrouded Hybrid VAWT",
+        shortName: "Shrouded Hybrid VAWT",
+        mechanism: "Venturi stator vanes funnel skewed wind into a helical Darrieus and inner Savonius starter.",
+        cpPeak: 0.440,
+        tsrOpt: 2.6,
+        cutIn: 1.5,
+        rated: 11.2,
+        cutOut: 25,
+        yawGamma: 0.10,
+        radiusPhys: 1.45,
+        pvWatts: 0,
+        isVIV: false,
+        camera: { pos: [-5.4, 3.9, 6.4], target: [0, 2.3, 0] }
+      },
+      {
+        id: "wind-lens-dawt",
+        plate: "02",
+        name: "Shrouded Wind-Lens DAWT",
+        shortName: "Wind-Lens DAWT",
+        mechanism: "Flanged diffuser brim sheds low-pressure vortices to accelerate mass flow through the rotor.",
+        cpPeak: 0.515,
+        tsrOpt: 5.4,
+        cutIn: 2.2,
+        rated: 11.5,
+        cutOut: 24,
+        yawGamma: 0.82,
+        radiusPhys: 1.42,
+        pvWatts: 0,
+        isVIV: false,
+        camera: { pos: [-5.6, 3.8, 6.4], target: [0, 2.65, 0] }
+      },
+      {
+        id: "contra-rotating-hawt",
+        plate: "03",
+        name: "Contra-Rotating Dual-Rotor HAWT",
+        shortName: "Contra-Rotating HAWT",
+        mechanism: "Coaxial counter-spinning rotors recover wake swirl kinetic energy left by the primary disk.",
+        cpPeak: 0.495,
+        tsrOpt: 6.4,
+        cutIn: 2.6,
+        rated: 11.8,
+        cutOut: 25,
+        yawGamma: 1.32,
+        radiusPhys: 1.78,
+        pvWatts: 0,
+        isVIV: false,
+        camera: { pos: [-5.8, 3.8, 6.6], target: [0, 2.75, 0] }
+      },
+      {
+        id: "standard-3blade-hawt",
+        plate: "04",
+        name: "Standard 3-Blade HAWT",
+        shortName: "Standard 3-Blade HAWT",
+        mechanism: "High-aspect lift airfoils with active yaw and blade-pitch tracking along the axial streamtube.",
+        cpPeak: 0.460,
+        tsrOpt: 7.4,
+        cutIn: 2.8,
+        rated: 12.0,
+        cutOut: 25,
+        yawGamma: 1.28,
+        radiusPhys: 1.78,
+        pvWatts: 0,
+        isVIV: false,
+        camera: { pos: [-5.8, 3.7, 6.4], target: [0, 2.75, 0] }
+      },
+      {
+        id: "offshore-monopile-hawt",
+        plate: "05",
+        name: "Offshore Monopile HAWT",
+        shortName: "Offshore Monopile HAWT",
+        mechanism: "Slender high-TSR marine rotor tuned for low-shear laminar boundary layers over open water.",
+        cpPeak: 0.482,
+        tsrOpt: 8.1,
+        cutIn: 3.0,
+        rated: 12.4,
+        cutOut: 27,
+        yawGamma: 1.44,
+        radiusPhys: 1.78,
+        pvWatts: 0,
+        isVIV: false,
+        camera: { pos: [-6.4, 3.7, 7.1], target: [0, 2.65, 0] }
+      },
+      {
+        id: "floating-semisub-hawt",
+        plate: "06",
+        name: "Floating Semi-Submersible HAWT",
+        shortName: "Floating Semi-Sub HAWT",
+        mechanism: "Buoyant three-column moored hull supports a pitch-coupled HAWT with heave-plate damping.",
+        cpPeak: 0.452,
+        tsrOpt: 7.7,
+        cutIn: 3.1,
+        rated: 12.2,
+        cutOut: 25,
+        yawGamma: 1.52,
+        radiusPhys: 1.78,
+        pvWatts: 0,
+        isVIV: false,
+        camera: { pos: [-6.9, 4.0, 7.5], target: [0, 2.55, 0] }
+      },
+      {
+        id: "multi-rotor-array",
+        plate: "07",
+        name: "Multi-Rotor Array (4-Rotor)",
+        shortName: "Multi-Rotor 4× Array",
+        mechanism: "Four smaller lattice-mounted rotors yield lower rotational inertia and modest inter-disk blockage gain.",
+        cpPeak: 0.472,
+        tsrOpt: 7.0,
+        cutIn: 2.4,
+        rated: 11.8,
+        cutOut: 25,
+        yawGamma: 0.98,
+        radiusPhys: 0.89,
+        pvWatts: 0,
+        isVIV: false,
+        camera: { pos: [-6.4, 4.0, 7.0], target: [0, 2.75, 0] }
+      },
+      {
+        id: "helical-gorlov-vawt",
+        plate: "08",
+        name: "Helical Gorlov VAWT",
+        shortName: "Helical Gorlov VAWT",
+        mechanism: "120°-twisted vertical lift blades smooth cyclic torque ripple across omnidirectional gusts.",
+        cpPeak: 0.365,
+        tsrOpt: 3.2,
+        cutIn: 2.3,
+        rated: 11.5,
+        cutOut: 24,
+        yawGamma: 0.22,
+        radiusPhys: 1.35,
+        pvWatts: 0,
+        isVIV: false,
+        camera: { pos: [-5.3, 3.6, 6.1], target: [0, 2.45, 0] }
+      },
+      {
+        id: "troposkein-darrieus",
+        plate: "09",
+        name: "Eggbeater Troposkein Darrieus",
+        shortName: "Troposkein Darrieus",
+        mechanism: "Pure-tension skipping-rope blade arcs eliminate bending stress during high-TSR vertical lift rotation.",
+        cpPeak: 0.345,
+        tsrOpt: 4.4,
+        cutIn: 3.6,
+        rated: 12.2,
+        cutOut: 25,
+        yawGamma: 0.34,
+        radiusPhys: 1.62,
+        pvWatts: 0,
+        isVIV: false,
+        camera: { pos: [-6.1, 3.8, 6.9], target: [0, 2.45, 0] }
+      },
+      {
+        id: "straight-h-darrieus",
+        plate: "10",
+        name: "Straight H-Darrieus VAWT",
+        shortName: "Straight H-Darrieus",
+        mechanism: "Uniform-radius vertical NACA airfoils sweep a constant-chord cylinder regardless of wind azimuth.",
+        cpPeak: 0.352,
+        tsrOpt: 3.5,
+        cutIn: 2.6,
+        rated: 11.8,
+        cutOut: 24,
+        yawGamma: 0.29,
+        radiusPhys: 1.40,
+        pvWatts: 0,
+        isVIV: false,
+        camera: { pos: [-5.4, 3.6, 6.2], target: [0, 2.5, 0] }
+      },
+      {
+        id: "hybrid-wind-solar-vawt",
+        plate: "11",
+        name: "Hybrid Wind-Solar VAWT",
+        shortName: "Hybrid Wind-Solar VAWT",
+        mechanism: "Vertical lift rotor paired with integrated PV fins and top-cap array for low-wind baseline yield.",
+        cpPeak: 0.338,
+        tsrOpt: 3.1,
+        cutIn: 2.2,
+        rated: 11.4,
+        cutOut: 24,
+        yawGamma: 0.25,
+        radiusPhys: 1.35,
+        pvWatts: 95, // mean diurnal-equivalent PV assist on 10 m² envelope
+        isVIV: false,
+        camera: { pos: [-5.6, 4.0, 6.3], target: [0, 2.45, 0] }
+      },
+      {
+        id: "rooftop-cowled-micro-vawt",
+        plate: "12",
+        name: "Rooftop Cowled Micro-VAWT",
+        shortName: "Rooftop Cowled VAWT",
+        mechanism: "Parapet-edge aerodynamic cowl captures accelerated roof-shear flow into a shielded drum rotor.",
+        cpPeak: 0.305,
+        tsrOpt: 1.8,
+        cutIn: 1.7,
+        rated: 10.6,
+        cutOut: 23,
+        yawGamma: 0.08,
+        radiusPhys: 1.05,
+        pvWatts: 0,
+        isVIV: false,
+        camera: { pos: [-5.6, 3.6, 5.9], target: [0, 1.95, 0] }
+      },
+      {
+        id: "savonius-dual-scoop",
+        plate: "13",
+        name: "Savonius Dual-Scoop Drag VAWT",
+        shortName: "Savonius Dual-Scoop",
+        mechanism: "Overlapping semicircular scoops trade peak efficiency for high starting torque via differential drag.",
+        cpPeak: 0.195,
+        tsrOpt: 0.92,
+        cutIn: 1.3,
+        rated: 10.5,
+        cutOut: 24,
+        yawGamma: 0.06,
+        radiusPhys: 1.25,
+        pvWatts: 0,
+        isVIV: false,
+        camera: { pos: [-5.1, 3.6, 5.9], target: [0, 2.3, 0] }
+      },
+      {
+        id: "bladeless-viv-mast",
+        plate: "14",
+        name: "Bladeless VIV Mast",
+        shortName: "Bladeless VIV Mast",
+        mechanism: "Alternating von Kármán vortex shedding drives resonant transverse oscillation of a tuned mast.",
+        cpPeak: 0.145,
+        tsrOpt: 0,
+        strouhal: 0.20,
+        mastDiam: 0.42,
+        cutIn: 2.2,
+        rated: 10.2,
+        cutOut: 20,
+        yawGamma: 0.48,
+        radiusPhys: 0.21,
+        pvWatts: 0,
+        isVIV: true,
+        camera: { pos: [-5.2, 3.6, 6.2], target: [0, 2.4, 0] }
+      },
+      {
+        id: "toroidal-vortex-magnus",
+        plate: "15",
+        name: "Toroidal Vortex-Magnus Turbine",
+        shortName: "Vortex-Magnus Lens",
+        mechanism: "360° Venturi-brim shroud drives spinning Magnus cylinders and a contra-rotating core with zero yaw lag.",
+        cpPeak: 0.576,
+        tsrOpt: 3.1,
+        cutIn: 1.2,
+        rated: 12.3,
+        cutOut: 28,
+        yawGamma: 0.04,
+        radiusPhys: 1.38,
+        pvWatts: 115, // integrated 12-facet PV diffuser crown collar (diurnal-equivalent on 10 m² envelope)
+        isVIV: false,
+        modelStatus: "rejected-reference",
+        camera: { pos: [-5.7, 3.9, 6.7], target: [0.1, 2.35, 0] }
+      },
+      {
+        id: "aerolens-solar-dawt",
+        plate: "16",
+        name: "AeroLens Solar DAWT",
+        shortName: "AeroLens Solar DAWT",
+        mechanism: "Yaw-tracked flanged diffuser, rear swirl-recovery stator and a separate 6 m² solar apron.",
+        cpPeak: AEROLENS_CP,
+        tsrOpt: 6.8,
+        cutIn: 1.8,
+        rated: 13.2,
+        cutOut: 26,
+        yawGamma: 0.10,
+        radiusPhys: 1.55,
+        pvWatts: AEROLENS_PV,
+        isVIV: false,
+        modelStatus: "concept",
+        camera: { pos: [-7.2, 4.4, 8.0], target: [0, 2.55, 0] }
+      }
+    ];
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // 3. Aerodynamic & Weibull AEP Physics Solver
+    // ─────────────────────────────────────────────────────────────────────────
+    function gammaFn(z) {
+      // Lanczos approximation (g = 7, n = 9)
+      const p = [
+        0.99999999999980993, 676.5203681218851, -1259.1392167224028,
+        771.32342877765313, -176.61502916214059, 12.507343278686905,
+        -0.13857109526572012, 9.9843695780195716e-6, 1.5056327351493116e-7
+      ];
+      if (z < 0.5) return Math.PI / (Math.sin(Math.PI * z) * gammaFn(1 - z));
+      z -= 1;
+      let x = p[0];
+      for (let i = 1; i < p.length; i++) x += p[i] / (z + i);
+      const t = z + 7.5;
+      return Math.sqrt(2 * Math.PI) * Math.pow(t, z + 0.5) * Math.exp(-t) * x;
+    }
+
+    function turbulenceEfficiency(arch, ti) {
+      // ti in [0.05, 0.35]. Baseline 5% represents steady offshore/open-plain flow.
+      const excess = Math.max(0, ti - 0.05);
+      // Unshrouded HAWTs suffer cos³(yaw_err) + dynamic stall loss;
+      // omnidirectional/shrouded VAWTs remain highly resilient.
+      const loss = arch.yawGamma * Math.pow(excess, 1.12);
+      return Math.max(0.42, Math.min(1.0, 1.0 - loss));
+    }
+
+    function effectiveCp(arch, v, ti) {
+      if (v <= arch.cutIn || v >= arch.cutOut) return 0;
+      const etaTI = turbulenceEfficiency(arch, ti);
+      const cpMax = arch.cpPeak * etaTI;
+
+      // Smooth ramp-in over 2.2 m/s above cut-in
+      const rampSpan = 2.2;
+      let ramp = 1;
+      if (v < arch.cutIn + rampSpan) {
+        const u = (v - arch.cutIn) / rampSpan;
+        ramp = u * u * (3 - 2 * u);
+      }
+
+      if (v <= arch.rated) {
+        return cpMax * ramp;
+      }
+      // Pitch-regulated / stall-capped above rated speed
+      const ratio = arch.rated / v;
+      return cpMax * ratio * ratio * ratio;
+    }
+
+    function powerAt(arch, v, ti) {
+      const cp = effectiveCp(arch, v, ti);
+      const aero = 0.5 * RHO * A_REF * v * v * v * cp;
+      return aero + (arch.pvWatts || 0);
+    }
+
+    function weibullShape(ti) {
+      // Higher urban turbulence broadens the wind distribution (lower k)
+      return Math.max(1.55, Math.min(2.2, 2.15 - 1.5 * ti));
+    }
+
+    function computeAEP(arch, vMean, ti) {
+      const pvAnnual = (arch.pvWatts || 0) * 8760;
+      if (vMean <= 0.05) return pvAnnual;
+      const k = weibullShape(ti);
+      const c = vMean / gammaFn(1 + 1 / k);
+      const dv = 0.25;
+      let meanPower = 0;
+      for (let v = dv * 0.5; v <= 30; v += dv) {
+        const vc = v / c;
+        const pdf = (k / c) * Math.pow(vc, k - 1) * Math.exp(-Math.pow(vc, k));
+        const cp = effectiveCp(arch, v, ti);
+        const pAero = 0.5 * RHO * A_REF * v * v * v * cp;
+        meanPower += pAero * pdf * dv;
+      }
+      return meanPower * 8760 + pvAnnual; // Wh/year
+    }
+
+    function rotorKinematics(arch, v) {
+      if (v < arch.cutIn * 0.65 || v >= arch.cutOut) {
+        return { omega: 0, rpm: 0, freqHz: 0, amp: 0 };
+      }
+      // Gentle start-up factor near cut-in
+      const startFactor = v < arch.cutIn
+        ? Math.max(0, (v - arch.cutIn * 0.65) / (arch.cutIn * 0.35)) * 0.25
+        : 1;
+      const vEff = Math.min(v, arch.rated * 1.05);
+
+      if (arch.isVIV) {
+        // Strouhal vortex shedding f = St * V / D
+        const freqHz = (arch.strouhal * vEff / arch.mastDiam) * startFactor;
+        // Lock-in resonance envelope centered around 6–11 m/s
+        const lock = Math.exp(-Math.pow((v - 8.2) / 5.2, 2));
+        const amp = (0.04 + 0.14 * lock) * Math.min(1, v / 4.5) * startFactor;
+        return { omega: freqHz * Math.PI * 2, rpm: freqHz * 60, freqHz, amp };
+      }
+
+      const omega = (arch.tsrOpt * vEff / arch.radiusPhys) * startFactor;
+      const rpm = omega * 60 / (Math.PI * 2);
+      return { omega, rpm, freqHz: 0, amp: 0 };
+    }
+
+    function evaluateAll(vMean, ti) {
+      const results = ARCHETYPES.map((arch) => {
+        const cp = effectiveCp(arch, vMean, ti);
+        const power = powerAt(arch, vMean, ti);
+        const aep = computeAEP(arch, vMean, ti);
+        const kin = rotorKinematics(arch, vMean);
+        return { arch, cp, power, aep, kin, score: 0, rank: 1 };
+      });
+
+      const maxAep = Math.max(...results.map((r) => r.aep), 1e-6);
+      // AEP rank (1..ARCHETYPES.length); ties retain input order.
+      const byAep = [...results].sort((a, b) => b.aep - a.aep);
+      byAep.forEach((r, idx) => {
+        r.rank = idx + 1;
+        r.score = maxAep > 1e-4 ? (r.aep / maxAep) * 100 : 0;
+      });
+      return results;
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // 4. Three.js WebGL2 Setup & Custom GLSL Technical Sketch Shaders
+    // ─────────────────────────────────────────────────────────────────────────
+    const canvas = document.getElementById("atlas-canvas");
+    const viewport = document.getElementById("viewport");
+    const fallbackEl = document.getElementById("webgl-fallback");
+
+    let renderer;
+    try {
+      renderer = new THREE.WebGLRenderer({
+        canvas,
+        antialias: true,
+        alpha: true,
+        powerPreference: "high-performance"
+      });
+    } catch (err) {
+      console.error(err);
+      fallbackEl.style.display = "block";
+      throw err;
+    }
+
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setClearColor(PALETTE.paper, 0); // transparent to show faint CSS drafting grid in sky
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.NoToneMapping;
+
+    const scene = new THREE.Scene();
+
+    const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 120);
+    camera.position.set(-5.6, 3.8, 6.4);
+
+    const controls = new OrbitControls(camera, canvas);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.065;
+    controls.minDistance = 2.6;
+    controls.maxDistance = 18;
+    controls.maxPolarAngle = Math.PI * 0.495;
+    controls.target.set(0, 2.6, 0);
+    controls.update();
+
+    // Custom GLSL Architectural Paper + Cross-Hatching + Fresnel Ink Rim Shader
+    const SKETCH_VERT = /* glsl */ `
+      varying vec3 vNormalWorld;
+      varying vec3 vViewDir;
+      varying vec3 vWorldPos;
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        vec4 worldPos = modelMatrix * vec4(position, 1.0);
+        vWorldPos = worldPos.xyz;
+        vNormalWorld = normalize(mat3(modelMatrix) * normal);
+        vViewDir = normalize(cameraPosition - worldPos.xyz);
+        gl_Position = projectionMatrix * viewMatrix * worldPos;
+      }
+    `;
+
+    const SKETCH_FRAG = /* glsl */ `
+      precision highp float;
+      uniform vec3 uPaper;
+      uniform vec3 uShade;
+      uniform vec3 uInk;
+      uniform vec3 uLightDir;
+      uniform float uHatchScale;
+      uniform float uHatchAlpha;
+      uniform float uRimAlpha;
+      uniform float uOpacity;
+      varying vec3 vNormalWorld;
+      varying vec3 vViewDir;
+      varying vec3 vWorldPos;
+      varying vec2 vUv;
+
+      float hatchLine(vec2 p, float angle, float spacing, float thickness) {
+        float c = cos(angle);
+        float s = sin(angle);
+        float coord = (p.x * c - p.y * s) / spacing;
+        float d = abs(fract(coord) - 0.5);
+        float w = max(fwidth(coord), 0.02);
+        return 1.0 - smoothstep(thickness - w, thickness + w, d);
+      }
+
+      void main() {
+        vec3 n = normalize(vNormalWorld);
+        if (!gl_FrontFacing) n = -n;
+        vec3 v = normalize(vViewDir);
+        float ndl = dot(n, normalize(uLightDir));
+
+        // Flat architectural tonal step (lit paper -> warm vellum wash)
+        float tone = smoothstep(-0.35, 0.55, ndl);
+        vec3 col = mix(uShade, uPaper, tone);
+
+        // Screen-space engraving cross-hatching in mid/deep shadow
+        vec2 sc = gl_FragCoord.xy * uHatchScale;
+        float h1 = hatchLine(sc, 0.785398, 6.2, 0.085);
+        float h2 = hatchLine(sc, -0.785398, 6.2, 0.075);
+        float mask1 = smoothstep(0.32, -0.18, ndl);
+        float mask2 = smoothstep(-0.12, -0.58, ndl);
+        float hatch = clamp(h1 * mask1 * 0.72 + h2 * mask2 * 0.58, 0.0, 1.0);
+        col = mix(col, uInk, hatch * uHatchAlpha);
+
+        // Subtle silhouette ink darkening on curved grazing surfaces
+        float fres = pow(1.0 - clamp(abs(dot(n, v)), 0.0, 1.0), 3.4);
+        col = mix(col, uInk, fres * uRimAlpha);
+
+        gl_FragColor = vec4(col, uOpacity);
+      }
+    `;
+
+    function createSketchMaterial(opts = {}) {
+      return new THREE.ShaderMaterial({
+        vertexShader: SKETCH_VERT,
+        fragmentShader: SKETCH_FRAG,
+        uniforms: {
+          uPaper: { value: new THREE.Color(opts.paper ?? PALETTE.paper) },
+          uShade: { value: new THREE.Color(opts.shade ?? PALETTE.paperShade) },
+          uInk: { value: new THREE.Color(opts.ink ?? PALETTE.ink) },
+          uLightDir: { value: new THREE.Vector3(-0.48, 0.76, 0.44).normalize() },
+          uHatchScale: { value: opts.hatchScale ?? 1.0 },
+          uHatchAlpha: { value: opts.hatchAlpha ?? 0.24 },
+          uRimAlpha: { value: opts.rimAlpha ?? 0.34 },
+          uOpacity: { value: opts.opacity ?? 1.0 }
+        },
+        side: opts.doubleSide ? THREE.DoubleSide : THREE.FrontSide,
+        transparent: (opts.opacity ?? 1.0) < 0.999,
+        depthWrite: (opts.opacity ?? 1.0) >= 0.999,
+        polygonOffset: true,
+        polygonOffsetFactor: 1.4,
+        polygonOffsetUnits: 1.4
+      });
+    }
+
+    // Shared material palette (zero PBR clutter)
+    const MAT = {
+      body: createSketchMaterial({ paper: 0xF8F5EE, shade: 0xEAE3D4, hatchAlpha: 0.24, rimAlpha: 0.36 }),
+      blade: createSketchMaterial({ paper: 0xFAF7F0, shade: 0xE7E0D0, hatchAlpha: 0.20, rimAlpha: 0.30, doubleSide: true }),
+      dark: createSketchMaterial({ paper: 0xE8E1D2, shade: 0xD2C9B6, hatchAlpha: 0.36, rimAlpha: 0.42 }),
+      shroud: createSketchMaterial({ paper: 0xF6F2E9, shade: 0xE4DCCB, hatchAlpha: 0.26, rimAlpha: 0.38, doubleSide: true }),
+      shroudGlass: createSketchMaterial({ paper: 0xF6F2E9, shade: 0xE4DCCB, hatchAlpha: 0.16, rimAlpha: 0.28, opacity: 0.84, doubleSide: true }),
+      pv: createSketchMaterial({ paper: 0xDCE3DF, shade: 0xBFCAC5, hatchAlpha: 0.30, rimAlpha: 0.32 }),
+      accent: createSketchMaterial({ paper: 0xE9C6B8, shade: 0xD59E8A, hatchAlpha: 0.22, rimAlpha: 0.30 }),
+      edgeInk: new THREE.LineBasicMaterial({ color: PALETTE.ink, transparent: true, opacity: 0.92 }),
+      edgeSoft: new THREE.LineBasicMaterial({ color: PALETTE.ink, transparent: true, opacity: 0.42 }),
+      edgeAccent: new THREE.LineBasicMaterial({ color: PALETTE.sienna, transparent: true, opacity: 0.92 }),
+      edgeTeal: new THREE.LineBasicMaterial({ color: PALETTE.teal, transparent: true, opacity: 0.72 }),
+      edgeDash: new THREE.LineDashedMaterial({ color: PALETTE.sienna, dashSize: 0.11, gapSize: 0.08, transparent: true, opacity: 0.62 }),
+      edgeDashMuted: new THREE.LineDashedMaterial({ color: PALETTE.muted, dashSize: 0.09, gapSize: 0.08, transparent: true, opacity: 0.50 })
+    };
+
+    function sketchMesh(geom, mat = MAT.body, edgeThreshold = 22, edgeMat = MAT.edgeInk) {
+      const mesh = new THREE.Mesh(geom, mat);
+      if (edgeThreshold !== null) {
+        const edges = new THREE.EdgesGeometry(geom, edgeThreshold);
+        const lines = new THREE.LineSegments(edges, edgeMat);
+        mesh.add(lines);
+      }
+      return mesh;
+    }
+
+    function makeCircleLine(radius, segments = 64, mat = MAT.edgeSoft, dashed = false) {
+      const pts = [];
+      for (let i = 0; i <= segments; i++) {
+        const a = (i / segments) * Math.PI * 2;
+        pts.push(new THREE.Vector3(Math.cos(a) * radius, 0, Math.sin(a) * radius));
+      }
+      const g = new THREE.BufferGeometry().setFromPoints(pts);
+      const line = new THREE.Line(g, mat);
+      if (dashed) line.computeLineDistances();
+      return line;
+    }
+
+    function makeLine(points, mat = MAT.edgeInk, dashed = false) {
+      const g = new THREE.BufferGeometry().setFromPoints(points);
+      const line = new THREE.Line(g, mat);
+      if (dashed) line.computeLineDistances();
+      return line;
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // 5. Custom GLSL Drafting Ground Plane & Datum Markers
+    // ─────────────────────────────────────────────────────────────────────────
+    const groundMat = new THREE.ShaderMaterial({
+      vertexShader: /* glsl */ `
+        varying vec3 vWorld;
+        void main() {
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vWorld = wp.xyz;
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        precision highp float;
+        uniform vec3 uPaper;
+        uniform vec3 uGridMinor;
+        uniform vec3 uGridMajor;
+        varying vec3 vWorld;
+
+        float gridFactor(vec2 coord, float scale) {
+          vec2 p = coord / scale;
+          vec2 g = abs(fract(p - 0.5) - 0.5) / max(fwidth(p), vec2(0.0001));
+          float line = min(g.x, g.y);
+          return 1.0 - min(line, 1.0);
+        }
+
+        void main() {
+          float dist = length(vWorld.xz);
+          float fade = 1.0 - smoothstep(5.5, 13.5, dist);
+          float minor = gridFactor(vWorld.xz, 0.5) * 0.55;
+          float major = gridFactor(vWorld.xz, 2.0) * 0.90;
+          vec3 col = mix(uPaper, uGridMinor, minor * fade);
+          col = mix(col, uGridMajor, major * fade);
+          // Slightly opaque center so 3D floor grounds the model cleanly over CSS grid
+          float alpha = smoothstep(14.0, 4.5, dist) * 0.94;
+          gl_FragColor = vec4(col, alpha);
+        }
+      `,
+      uniforms: {
+        uPaper: { value: new THREE.Color(PALETTE.paper) },
+        uGridMinor: { value: new THREE.Color(0xE0DACB) },
+        uGridMajor: { value: new THREE.Color(0xCFC7B6) }
+      },
+      transparent: true,
+      depthWrite: false
+    });
+
+    const groundPlane = new THREE.Mesh(new THREE.PlaneGeometry(32, 32), groundMat);
+    groundPlane.rotation.x = -Math.PI / 2;
+    groundPlane.position.y = -0.002;
+    groundPlane.renderOrder = -2;
+    scene.add(groundPlane);
+
+    // Subtle ground datum group (axis ticks + wind vector arrow on -X side)
+    const datumGroup = new THREE.Group();
+    const datumRing = makeCircleLine(2.15, 96, MAT.edgeDash, true);
+    datumRing.position.y = 0.005;
+    datumGroup.add(datumRing);
+
+    const datumInner = makeCircleLine(0.95, 64, MAT.edgeSoft, false);
+    datumInner.position.y = 0.005;
+    datumGroup.add(datumInner);
+
+    // Wind axis centerline along X
+    datumGroup.add(makeLine([
+      new THREE.Vector3(-4.6, 0.006, 0),
+      new THREE.Vector3(4.6, 0.006, 0)
+    ], MAT.edgeDashMuted, true));
+
+    // Cross-axis Z tick
+    datumGroup.add(makeLine([
+      new THREE.Vector3(0, 0.006, -2.5),
+      new THREE.Vector3(0, 0.006, 2.5)
+    ], MAT.edgeSoft, false));
+
+    // Crisp slate-teal wind inlet arrow at x = -4.3 .. -2.9
+    const arrowY = 0.012;
+    datumGroup.add(makeLine([
+      new THREE.Vector3(-4.35, arrowY, 0),
+      new THREE.Vector3(-2.85, arrowY, 0)
+    ], MAT.edgeTeal));
+    datumGroup.add(makeLine([
+      new THREE.Vector3(-3.12, arrowY, -0.14),
+      new THREE.Vector3(-2.85, arrowY, 0),
+      new THREE.Vector3(-3.12, arrowY, 0.14)
+    ], MAT.edgeTeal));
+    scene.add(datumGroup);
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // 6. Procedural Airfoil & Blade Geometry Helpers
+    // ─────────────────────────────────────────────────────────────────────────
+    function nacaPoints(chord, thickness, camber = 0, samples = 14) {
+      // Returns closed loop of [x, y] centered at quarter-chord (0, 0)
+      const upper = [];
+      const lower = [];
+      for (let i = 0; i <= samples; i++) {
+        const beta = (i / samples) * Math.PI;
+        const xc = 0.5 * (1 - Math.cos(beta)); // cosine spacing for sharp LE/TE
+        const yt = 5 * thickness * (
+          0.2969 * Math.sqrt(Math.max(0, xc))
+          - 0.1260 * xc
+          - 0.3516 * xc * xc
+          + 0.2843 * xc * xc * xc
+          - 0.1015 * xc * xc * xc * xc
+        );
+        const yc = camber > 0
+          ? (xc < 0.4 ? (camber / 0.16) * (0.8 * xc - xc * xc) : (camber / 0.36) * (0.2 + 0.8 * xc - xc * xc))
+          : 0;
+        const x = (xc - 0.28) * chord;
+        upper.push([x, (yc + yt) * chord]);
+        if (i > 0 && i < samples) lower.push([x, (yc - yt) * chord]);
+      }
+      lower.reverse();
+      return upper.concat(lower);
+    }
+
+    function loftSections(sections, closeEnds = true) {
+      // sections: array of rings, each ring is array of THREE.Vector3 (same length N)
+      const ringCount = sections.length;
+      const n = sections[0].length;
+      const positions = [];
+      const indices = [];
+
+      for (let r = 0; r < ringCount; r++) {
+        for (let i = 0; i < n; i++) {
+          const p = sections[r][i];
+          positions.push(p.x, p.y, p.z);
+        }
+      }
+
+      for (let r = 0; r < ringCount - 1; r++) {
+        const a0 = r * n;
+        const b0 = (r + 1) * n;
+        for (let i = 0; i < n; i++) {
+          const iNext = (i + 1) % n;
+          indices.push(a0 + i, b0 + i, b0 + iNext);
+          indices.push(a0 + i, b0 + iNext, a0 + iNext);
+        }
+      }
+
+      if (closeEnds) {
+        // Start cap
+        const cStart = positions.length / 3;
+        const avgS = new THREE.Vector3();
+        sections[0].forEach((p) => avgS.add(p));
+        avgS.divideScalar(n);
+        positions.push(avgS.x, avgS.y, avgS.z);
+        for (let i = 0; i < n; i++) {
+          indices.push(cStart, (i + 1) % n, i);
+        }
+        // End cap
+        const cEnd = positions.length / 3;
+        const avgE = new THREE.Vector3();
+        sections[ringCount - 1].forEach((p) => avgE.add(p));
+        avgE.divideScalar(n);
+        positions.push(avgE.x, avgE.y, avgE.z);
+        const base = (ringCount - 1) * n;
+        for (let i = 0; i < n; i++) {
+          indices.push(cEnd, base + i, base + ((i + 1) % n));
+        }
+      }
+
+      const geom = new THREE.BufferGeometry();
+      geom.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+      geom.setIndex(indices);
+      geom.computeVertexNormals();
+      return geom;
+    }
+
+    function createHAWTBlade(length, rootChord = 0.22, tipChord = 0.06, rootTwist = 0.36, tipTwist = 0.06, thickness = 0.19) {
+      const steps = 14;
+      const sections = [];
+      for (let s = 0; s <= steps; s++) {
+        const t = s / steps;
+        const y = t * length;
+        // Cylindrical root blending into airfoil
+        let chord, thick, twist;
+        if (t < 0.14) {
+          const u = t / 0.14;
+          chord = rootChord * (0.48 + 0.52 * u);
+          thick = 0.72 * (1 - u) + thickness * u;
+          twist = rootTwist;
+        } else {
+          const u = (t - 0.14) / 0.86;
+          chord = rootChord * (1 - u * 0.74) + tipChord * u * 0.74;
+          thick = thickness * (1 - u * 0.35);
+          twist = rootTwist * (1 - u) + tipTwist * u;
+        }
+        const pts = nacaPoints(chord, thick, t < 0.14 ? 0 : 0.03, 10);
+        const ct = Math.cos(twist);
+        const st = Math.sin(twist);
+        // Blade spans +Y, chord lies primarily along Z, pitch tilts into X (rotor axis = X)
+        const ring = pts.map(([cx, cy]) => new THREE.Vector3(
+          cx * st + cy * ct,
+          y,
+          cx * ct - cy * st
+        ));
+        sections.push(ring);
+      }
+      return loftSections(sections, true);
+    }
+
+    function createHelicalBlade(radius, height, twistRad, chord = 0.19, thickness = 0.18, segments = 32, phase = 0) {
+      const sections = [];
+      const basePts = nacaPoints(chord, thickness, 0, 9);
+      for (let s = 0; s <= segments; s++) {
+        const t = s / segments;
+        const y = (t - 0.5) * height;
+        const ang = phase + t * twistRad;
+        const radX = Math.cos(ang);
+        const radZ = Math.sin(ang);
+        // Tangent in direction of increasing angle
+        const tanX = -Math.sin(ang);
+        const tanZ = Math.cos(ang);
+        const ring = basePts.map(([cx, cy]) => new THREE.Vector3(
+          radX * (radius + cy) + tanX * cx,
+          y,
+          radZ * (radius + cy) + tanZ * cx
+        ));
+        sections.push(ring);
+      }
+      return loftSections(sections, true);
+    }
+
+    function createTroposkeinBlade(maxRadius, height, chord = 0.16, thickness = 0.18, segments = 34, phase = 0) {
+      const sections = [];
+      const basePts = nacaPoints(chord, thickness, 0, 9);
+      const cosP = Math.cos(phase);
+      const sinP = Math.sin(phase);
+      for (let s = 0; s <= segments; s++) {
+        const t = s / segments;
+        const y = (t - 0.5) * height;
+        // Smooth troposkein-like bulge (0 at poles, maxRadius at equator)
+        const r = 0.08 + (maxRadius - 0.08) * Math.pow(Math.sin(t * Math.PI), 0.92);
+        const drdt = (maxRadius - 0.08) * 0.92 * Math.pow(Math.max(0.0001, Math.sin(t * Math.PI)), -0.08) * Math.cos(t * Math.PI) * Math.PI;
+        const dydt = height;
+        const len = Math.hypot(drdt, dydt);
+        // Normal in the radial-vertical plane
+        const nr = dydt / len;
+        const ny = -drdt / len;
+        const tanX = -sinP;
+        const tanZ = cosP;
+        const ring = basePts.map(([cx, cy]) => {
+          const rr = r + cy * nr;
+          return new THREE.Vector3(
+            cosP * rr + tanX * cx,
+            y + cy * ny,
+            sinP * rr + tanZ * cx
+          );
+        });
+        sections.push(ring);
+      }
+      return loftSections(sections, true);
+    }
+
+    function createStraightAirfoilBlade(height, chord = 0.20, thickness = 0.18) {
+      const pts = nacaPoints(chord, thickness, 0, 11);
+      const shape = new THREE.Shape();
+      pts.forEach(([x, y], i) => (i === 0 ? shape.moveTo(x, y) : shape.lineTo(x, y)));
+      shape.closePath();
+      const geom = new THREE.ExtrudeGeometry(shape, { depth: height, bevelEnabled: false, curveSegments: 1 });
+      geom.translate(0, 0, -height / 2);
+      geom.rotateX(-Math.PI / 2);
+      geom.computeVertexNormals();
+      return geom;
+    }
+
+    function createSavoniusScoop(scoopR, height, wall = 0.045, arc = Math.PI * 1.02) {
+      const shape = new THREE.Shape();
+      const segs = 22;
+      for (let i = 0; i <= segs; i++) {
+        const a = (i / segs) * arc;
+        const x = Math.cos(a) * scoopR;
+        const y = Math.sin(a) * scoopR;
+        if (i === 0) shape.moveTo(x, y); else shape.lineTo(x, y);
+      }
+      for (let i = segs; i >= 0; i--) {
+        const a = (i / segs) * arc;
+        const x = Math.cos(a) * (scoopR - wall);
+        const y = Math.sin(a) * (scoopR - wall);
+        shape.lineTo(x, y);
+      }
+      shape.closePath();
+      const geom = new THREE.ExtrudeGeometry(shape, { depth: height, bevelEnabled: false });
+      geom.translate(0, 0, -height / 2);
+      geom.rotateX(-Math.PI / 2);
+      geom.computeVertexNormals();
+      return geom;
+    }
+
+    function createStrutBetween(a, b, r = 0.032, mat = MAT.body) {
+      const dir = new THREE.Vector3().subVectors(b, a);
+      const len = dir.length();
+      const geom = new THREE.CylinderGeometry(r, r, len, 8);
+      const mesh = sketchMesh(geom, mat, 32, MAT.edgeInk);
+      mesh.position.copy(a).addScaledVector(dir, 0.5);
+      mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+      return mesh;
+    }
+
+    function buildHAWTRotor(bladeCount, radius, opts = {}) {
+      const rotor = new THREE.Group();
+      const hubR = opts.hubR ?? 0.14;
+      const spinnerLen = opts.spinnerLen ?? 0.34;
+      const rootChord = opts.rootChord ?? radius * 0.135;
+      const tipChord = opts.tipChord ?? radius * 0.038;
+      const flip = opts.reversePitch ? -1 : 1;
+
+      // Spinner cone: tip at y=0, base at y=spinnerLen; rotateZ(-π/2) maps +Y -> +X
+      const spinnerPts = [
+        new THREE.Vector2(0.001, 0),
+        new THREE.Vector2(hubR * 0.55, spinnerLen * 0.38),
+        new THREE.Vector2(hubR * 0.92, spinnerLen * 0.78),
+        new THREE.Vector2(hubR, spinnerLen)
+      ];
+      const spinnerGeom = new THREE.LatheGeometry(spinnerPts, 20);
+      spinnerGeom.rotateZ(-Math.PI / 2);
+      spinnerGeom.translate(-spinnerLen, 0, 0); // tip at -spinnerLen (facing -X wind), base at 0
+      if (opts.rearSpinner) {
+        spinnerGeom.rotateY(Math.PI); // rear rotor nose cone points +X
+      }
+      rotor.add(sketchMesh(spinnerGeom, MAT.body, 28));
+
+      // Hub collar ring
+      const collar = sketchMesh(new THREE.CylinderGeometry(hubR * 1.03, hubR * 1.03, 0.14, 18), MAT.dark, 28);
+      collar.rotation.z = Math.PI / 2;
+      rotor.add(collar);
+
+      const bladeGeom = createHAWTBlade(radius - hubR * 0.7, rootChord, tipChord, 0.38 * flip, 0.06 * flip, 0.19);
+      for (let i = 0; i < bladeCount; i++) {
+        const holder = new THREE.Group();
+        holder.rotation.x = (i / bladeCount) * Math.PI * 2;
+        const blade = sketchMesh(bladeGeom, MAT.blade, 24, MAT.edgeInk);
+        blade.position.y = hubR * 0.7;
+        holder.add(blade);
+        // Subtle burnt-sienna tip stripe accent
+        const tipRing = makeLine([
+          new THREE.Vector3(0, radius * 0.91, -tipChord * 0.55),
+          new THREE.Vector3(0, radius * 0.91, tipChord * 0.55)
+        ], MAT.edgeAccent);
+        holder.add(tipRing);
+        rotor.add(holder);
+      }
+      return rotor;
+    }
+
+    function buildTower(height, rBottom, rTop, flanges = 2) {
+      const g = new THREE.Group();
+      const cyl = sketchMesh(new THREE.CylinderGeometry(rTop, rBottom, height, 22), MAT.body, 30);
+      cyl.position.y = height / 2;
+      g.add(cyl);
+      for (let i = 1; i <= flanges; i++) {
+        const t = i / (flanges + 1);
+        const r = rBottom + (rTop - rBottom) * t;
+        const ring = makeCircleLine(r + 0.008, 28, MAT.edgeSoft);
+        ring.position.y = height * t;
+        g.add(ring);
+      }
+      // Base plinth
+      const base = sketchMesh(new THREE.CylinderGeometry(rBottom * 1.38, rBottom * 1.52, 0.14, 20), MAT.dark, 26);
+      base.position.y = 0.07;
+      g.add(base);
+      return g;
+    }
+
+    function buildNacelle(len = 0.95, w = 0.34, h = 0.36) {
+      const g = new THREE.Group();
+      const body = sketchMesh(new THREE.BoxGeometry(len, h, w), MAT.body, 22);
+      body.position.x = len * 0.22;
+      g.add(body);
+      // Rear beveled cooling cap
+      const cap = sketchMesh(new THREE.BoxGeometry(0.18, h * 0.78, w * 0.82), MAT.dark, 22);
+      cap.position.x = len * 0.72 + 0.06;
+      g.add(cap);
+      // Tiny anemometer mast
+      const mast = makeLine([
+        new THREE.Vector3(len * 0.55, h / 2, 0),
+        new THREE.Vector3(len * 0.55, h / 2 + 0.22, 0)
+      ], MAT.edgeInk);
+      const cross = makeLine([
+        new THREE.Vector3(len * 0.55 - 0.07, h / 2 + 0.20, 0),
+        new THREE.Vector3(len * 0.55 + 0.07, h / 2 + 0.20, 0)
+      ], MAT.edgeInk);
+      g.add(mast, cross);
+      return g;
+    }
+
+    function buildWaterPlane(yLevel = 0.72, radius = 3.6) {
+      const g = new THREE.Group();
+      const mat = new THREE.MeshBasicMaterial({
+        color: 0xDDE5E3,
+        transparent: true,
+        opacity: 0.30,
+        side: THREE.DoubleSide,
+        depthWrite: false
+      });
+      const disc = new THREE.Mesh(new THREE.CircleGeometry(radius, 56), mat);
+      disc.rotation.x = -Math.PI / 2;
+      disc.position.y = yLevel;
+      g.add(disc);
+
+      const rim = makeCircleLine(radius, 72, MAT.edgeTeal, false);
+      rim.position.y = yLevel;
+      g.add(rim);
+
+      // Delicate parallel wave-contour drafting lines
+      const waveLines = [];
+      for (let row = -5; row <= 5; row++) {
+        const z = row * 0.52;
+        const halfX = Math.sqrt(Math.max(0, radius * radius - z * z)) * 0.92;
+        if (halfX < 0.5) continue;
+        const pts = [];
+        const segs = 28;
+        for (let i = 0; i <= segs; i++) {
+          const x = -halfX + (i / segs) * halfX * 2;
+          pts.push(new THREE.Vector3(x, yLevel + 0.004, z));
+        }
+        const line = makeLine(pts, new THREE.LineBasicMaterial({ color: PALETTE.teal, transparent: true, opacity: 0.30 }));
+        line.userData = { baseZ: z, halfX, phase: row * 0.8 };
+        waveLines.push(line);
+        g.add(line);
+      }
+      g.userData.waveLines = waveLines;
+      g.userData.updateWaves = (t, wind) => {
+        const amp = 0.012 + Math.min(wind, 15) * 0.0035;
+        for (const line of waveLines) {
+          const pos = line.geometry.attributes.position;
+          const { baseZ, phase } = line.userData;
+          for (let i = 0; i < pos.count; i++) {
+            const x = pos.getX(i);
+            pos.setY(i, yLevel + Math.sin(x * 1.9 - t * 1.8 + phase) * amp);
+            pos.setZ(i, baseZ + Math.cos(x * 1.4 - t * 1.3 + phase) * amp * 0.5);
+          }
+          pos.needsUpdate = true;
+        }
+      };
+      return g;
+    }
+
+    function addPVGrid(panelGroup, width, height, cols = 4, rows = 6) {
+      const mat = new THREE.LineBasicMaterial({ color: PALETTE.teal, transparent: true, opacity: 0.55 });
+      for (let c = 1; c < cols; c++) {
+        const x = -width / 2 + (c / cols) * width;
+        panelGroup.add(makeLine([
+          new THREE.Vector3(x, -height / 2, 0.014),
+          new THREE.Vector3(x, height / 2, 0.014)
+        ], mat));
+      }
+      for (let r = 1; r < rows; r++) {
+        const y = -height / 2 + (r / rows) * height;
+        panelGroup.add(makeLine([
+          new THREE.Vector3(-width / 2, y, 0.014),
+          new THREE.Vector3(width / 2, y, 0.014)
+        ], mat));
+      }
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // 7. Turbine Archetype Builders
+    // ─────────────────────────────────────────────────────────────────────────
+    const BUILDERS = {
+      // 1. Shrouded Hybrid VAWT (Venturi stator + helical Darrieus + inner Savonius)
+      "shrouded-hybrid-vawt"() {
+        const group = new THREE.Group();
+        const centerY = 2.45;
+        const rotorH = 2.35;
+
+        // Pedestal & generator base
+        const base = sketchMesh(new THREE.CylinderGeometry(0.95, 1.15, 0.22, 28), MAT.dark, 26);
+        base.position.y = 0.11;
+        group.add(base);
+        const ped = sketchMesh(new THREE.CylinderGeometry(0.30, 0.42, 0.95, 20), MAT.body, 28);
+        ped.position.y = 0.65;
+        group.add(ped);
+
+        // Bottom & top flared Venturi diffuser rings
+        const ringProfile = (ySign) => [
+          new THREE.Vector2(1.06, 0),
+          new THREE.Vector2(1.52, ySign * 0.26),
+          new THREE.Vector2(1.56, ySign * 0.32),
+          new THREE.Vector2(1.12, ySign * 0.12),
+          new THREE.Vector2(1.06, 0)
+        ];
+        const botRing = sketchMesh(new THREE.LatheGeometry(ringProfile(-1), 36), MAT.shroud, 22);
+        botRing.position.y = centerY - rotorH / 2 - 0.04;
+        group.add(botRing);
+
+        const topRing = sketchMesh(new THREE.LatheGeometry(ringProfile(1), 36), MAT.shroud, 22);
+        topRing.position.y = centerY + rotorH / 2 + 0.04;
+        group.add(topRing);
+
+        // Accent contour rings on Venturi lips
+        const lipTop = makeCircleLine(1.55, 64, MAT.edgeAccent);
+        lipTop.position.y = centerY + rotorH / 2 + 0.35;
+        const lipBot = makeCircleLine(1.55, 64, MAT.edgeAccent);
+        lipBot.position.y = centerY - rotorH / 2 - 0.35;
+        group.add(lipTop, lipBot);
+
+        // 8 stationary curved Venturi stator guide vanes around perimeter
+        const vaneCount = 8;
+        const vaneGeom = createStraightAirfoilBlade(rotorH + 0.12, 0.34, 0.14);
+        for (let i = 0; i < vaneCount; i++) {
+          const a = (i / vaneCount) * Math.PI * 2;
+          const vane = sketchMesh(vaneGeom, MAT.shroudGlass, 22, MAT.edgeInk);
+          const r = 1.28;
+          vane.position.set(Math.cos(a) * r, centerY, Math.sin(a) * r);
+          // Angled inward to guide incoming flow tangentially onto rotor
+          vane.rotation.y = -a + Math.PI * 0.22;
+          group.add(vane);
+        }
+
+        // Support struts from pedestal to bottom stator ring & top spider
+        for (let i = 0; i < 4; i++) {
+          const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+          group.add(createStrutBetween(
+            new THREE.Vector3(Math.cos(a) * 0.28, 0.98, Math.sin(a) * 0.28),
+            new THREE.Vector3(Math.cos(a) * 1.15, centerY - rotorH / 2 - 0.08, Math.sin(a) * 1.15),
+            0.036, MAT.dark
+          ));
+          group.add(createStrutBetween(
+            new THREE.Vector3(0, centerY + rotorH / 2 + 0.16, 0),
+            new THREE.Vector3(Math.cos(a) * 1.12, centerY + rotorH / 2 + 0.12, Math.sin(a) * 1.12),
+            0.028, MAT.dark
+          ));
+        }
+
+        // Spinning inner hybrid rotor: 3 helical Darrieus + inner Savonius
+        const rotor = new THREE.Group();
+        rotor.position.y = centerY;
+        const shaft = sketchMesh(new THREE.CylinderGeometry(0.055, 0.055, rotorH + 0.55, 14), MAT.dark, 28);
+        rotor.add(shaft);
+
+        for (let i = 0; i < 3; i++) {
+          const phase = (i / 3) * Math.PI * 2;
+          const bGeom = createHelicalBlade(0.84, rotorH * 0.92, Math.PI * 0.65, 0.17, 0.18, 28, phase);
+          rotor.add(sketchMesh(bGeom, MAT.blade, 24));
+          // Top/bottom struts
+          for (const s of [-0.42, 0.42]) {
+            const ang = phase + (s + 0.5) * Math.PI * 0.65;
+            rotor.add(createStrutBetween(
+              new THREE.Vector3(0, s * rotorH * 0.92, 0),
+              new THREE.Vector3(Math.cos(ang) * 0.84, s * rotorH * 0.92, Math.sin(ang) * 0.84),
+              0.022
+            ));
+          }
+        }
+
+        // Inner Savonius core (2 overlapping scoops)
+        const scoopGeom = createSavoniusScoop(0.24, rotorH * 0.78, 0.032);
+        const s1 = sketchMesh(scoopGeom, MAT.accent, 22);
+        s1.position.set(0.18, 0, 0);
+        const s2 = sketchMesh(scoopGeom, MAT.accent, 22);
+        s2.rotation.y = Math.PI;
+        s2.position.set(-0.18, 0, 0);
+        rotor.add(s1, s2);
+
+        const capT = sketchMesh(new THREE.CylinderGeometry(0.42, 0.42, 0.03, 20), MAT.dark, 24);
+        capT.position.y = rotorH * 0.39;
+        const capB = capT.clone();
+        capB.position.y = -rotorH * 0.39;
+        rotor.add(capT, capB);
+
+        group.add(rotor);
+
+        return {
+          group,
+          flowSpec: { type: "shrouded-vawt", center: new THREE.Vector3(0, centerY, 0), radius: 1.45, height: rotorH },
+          update(dt, t, { omegaVis }) {
+            rotor.rotation.y += omegaVis * dt;
+          }
+        };
+      },
+
+      // 2. Shrouded / Diffuser-Augmented HAWT (Wind-Lens DAWT)
+      "wind-lens-dawt"() {
+        const group = new THREE.Group();
+        const hubY = 3.05;
+        const rotorR = 1.22;
+
+        // Tower stops cleanly at a yaw-bearing saddle cradling the underside of the shroud
+        const saddleY = hubY - (rotorR + 0.14);
+        group.add(buildTower(saddleY, 0.24, 0.16, 1));
+        const saddle = sketchMesh(new THREE.CylinderGeometry(0.22, 0.20, 0.12, 20), MAT.dark, 24);
+        saddle.position.y = saddleY;
+        group.add(saddle);
+
+        const head = new THREE.Group();
+        head.position.set(0, hubY, 0);
+        const nac = buildNacelle(1.05, 0.30, 0.32);
+        head.add(nac);
+
+        // Wind-Lens diffuser shroud with iconic flanged brim at exit (+X)
+        const profile = [
+          new THREE.Vector2(rotorR + 0.10, -0.46), // rounded inlet lip
+          new THREE.Vector2(rotorR + 0.04, -0.28), // throat
+          new THREE.Vector2(rotorR + 0.14, 0.05),
+          new THREE.Vector2(rotorR + 0.34, 0.46),  // diffuser exit
+          new THREE.Vector2(rotorR + 0.62, 0.48),  // vertical brim outer
+          new THREE.Vector2(rotorR + 0.62, 0.56),  // brim thickness
+          new THREE.Vector2(rotorR + 0.30, 0.55),  // back of brim
+          new THREE.Vector2(rotorR + 0.10, 0.08),
+          new THREE.Vector2(rotorR + 0.00, -0.26), // inner throat
+          new THREE.Vector2(rotorR + 0.06, -0.46),
+          new THREE.Vector2(rotorR + 0.10, -0.46)
+        ];
+        const shroudGeom = new THREE.LatheGeometry(profile, 44);
+        shroudGeom.rotateZ(-Math.PI / 2); // Lathe Y -> +X
+        const shroud = sketchMesh(shroudGeom, MAT.shroud, 20, MAT.edgeInk);
+        head.add(shroud);
+
+        // Crisp accent rings on inlet lip and brim outer edge
+        const brimRing = makeCircleLine(rotorR + 0.625, 72, MAT.edgeAccent);
+        brimRing.rotation.z = Math.PI / 2;
+        brimRing.position.x = 0.52;
+        const inletRing = makeCircleLine(rotorR + 0.08, 64, MAT.edgeInk);
+        inletRing.rotation.z = Math.PI / 2;
+        inletRing.position.x = -0.46;
+        head.add(brimRing, inletRing);
+
+        // 3 radial stator struts supporting shroud from nacelle (one straight down to yaw saddle)
+        for (let i = 0; i < 3; i++) {
+          const a = (i / 3) * Math.PI * 2 + Math.PI;
+          const isBottom = i === 0;
+          head.add(createStrutBetween(
+            new THREE.Vector3(isBottom ? 0.04 : 0.24, 0, 0),
+            new THREE.Vector3(isBottom ? 0.0 : 0.22, Math.cos(a) * (rotorR + (isBottom ? 0.10 : 0.17)), Math.sin(a) * (rotorR + (isBottom ? 0.10 : 0.17))),
+            isBottom ? 0.052 : 0.034, MAT.dark
+          ));
+        }
+
+        const rotor = buildHAWTRotor(3, rotorR - 0.04, { hubR: 0.15, spinnerLen: 0.34 });
+        rotor.position.x = -0.22;
+        head.add(rotor);
+
+        group.add(head);
+
+        return {
+          group,
+          flowSpec: { type: "dawt", center: new THREE.Vector3(0, hubY, 0), radius: rotorR + 0.55 },
+          update(dt, t, { omegaVis, ti, wind }) {
+            rotor.rotation.x += omegaVis * dt;
+            // Subtle self-aligning yaw wobble in high turbulence
+            head.rotation.y = Math.sin(t * 0.9) * ti * 0.12 * Math.min(1, wind / 6);
+          }
+        };
+      },
+
+      // 3. Contra-Rotating Dual-Rotor HAWT
+      "contra-rotating-hawt"() {
+        const group = new THREE.Group();
+        const hubY = 3.05;
+        group.add(buildTower(hubY - 0.08, 0.24, 0.14, 2));
+
+        const head = new THREE.Group();
+        head.position.set(0, hubY, 0);
+
+        // Elongated coaxial nacelle
+        const nac = sketchMesh(new THREE.CylinderGeometry(0.19, 0.21, 1.38, 18), MAT.body, 26);
+        nac.rotation.z = Math.PI / 2;
+        head.add(nac);
+        const midBox = sketchMesh(new THREE.BoxGeometry(0.56, 0.40, 0.38), MAT.dark, 22);
+        head.add(midBox);
+
+        const frontRotor = buildHAWTRotor(3, 1.48, { hubR: 0.15, spinnerLen: 0.32 });
+        frontRotor.position.x = -0.72;
+        const rearRotor = buildHAWTRotor(3, 1.78, { hubR: 0.16, spinnerLen: 0.30, reversePitch: true, rearSpinner: true });
+        rearRotor.position.x = 0.72;
+        head.add(frontRotor, rearRotor);
+
+        // Dashed swept circles for both disks
+        const c1 = makeCircleLine(1.48, 64, MAT.edgeDash, true);
+        c1.rotation.z = Math.PI / 2;
+        c1.position.x = -0.72;
+        const c2 = makeCircleLine(1.78, 72, MAT.edgeDashMuted, true);
+        c2.rotation.z = Math.PI / 2;
+        c2.position.x = 0.72;
+        head.add(c1, c2);
+
+        group.add(head);
+
+        return {
+          group,
+          flowSpec: { type: "contra", center: new THREE.Vector3(0, hubY, 0), radius: 1.78 },
+          update(dt, t, { omegaVis, ti, wind }) {
+            frontRotor.rotation.x += omegaVis * 1.08 * dt;
+            rearRotor.rotation.x -= omegaVis * 0.86 * dt;
+            head.rotation.y = Math.sin(t * 0.7) * ti * 0.34 * Math.min(1, wind / 6);
+          }
+        };
+      },
+
+      // 4. Standard 3-Blade HAWT
+      "standard-3blade-hawt"() {
+        const group = new THREE.Group();
+        const hubY = 3.1;
+        group.add(buildTower(hubY - 0.08, 0.24, 0.13, 3));
+
+        const head = new THREE.Group();
+        head.position.set(0, hubY, 0);
+        head.add(buildNacelle(1.0, 0.34, 0.36));
+
+        const rotor = buildHAWTRotor(3, 1.85, { hubR: 0.15, spinnerLen: 0.38 });
+        rotor.position.x = -0.32;
+        head.add(rotor);
+
+        const sweep = makeCircleLine(1.85, 72, MAT.edgeDash, true);
+        sweep.rotation.z = Math.PI / 2;
+        sweep.position.x = -0.32;
+        head.add(sweep);
+
+        group.add(head);
+
+        return {
+          group,
+          flowSpec: { type: "hawt", center: new THREE.Vector3(0, hubY, 0), radius: 1.85 },
+          update(dt, t, { omegaVis, ti, wind }) {
+            rotor.rotation.x += omegaVis * dt;
+            // Visible yaw-lag hunting at high turbulence
+            head.rotation.y = Math.sin(t * 0.65 + 0.4) * ti * 0.38 * Math.min(1, wind / 6);
+          }
+        };
+      },
+
+      // 5. Offshore Monopile HAWT
+      "offshore-monopile-hawt"() {
+        const group = new THREE.Group();
+        const waterY = 0.78;
+        const hubY = 3.45;
+
+        const water = buildWaterPlane(waterY, 3.2);
+        group.add(water);
+
+        // Submerged monopile + seabed scour collar
+        const scour = sketchMesh(new THREE.CylinderGeometry(0.58, 0.78, 0.12, 20), MAT.dark, 24);
+        scour.position.y = 0.06;
+        group.add(scour);
+
+        const pile = sketchMesh(new THREE.CylinderGeometry(0.32, 0.34, 1.15, 22), MAT.dark, 28);
+        pile.position.y = 0.58;
+        group.add(pile);
+
+        // Transition piece with access deck & boat landing
+        const tp = sketchMesh(new THREE.CylinderGeometry(0.28, 0.33, 0.65, 22), MAT.accent, 26);
+        tp.position.y = 1.38;
+        group.add(tp);
+
+        const deck = sketchMesh(new THREE.CylinderGeometry(0.52, 0.52, 0.06, 24), MAT.dark, 24);
+        deck.position.y = 1.52;
+        group.add(deck);
+        const rail = makeCircleLine(0.51, 32, MAT.edgeInk);
+        rail.position.y = 1.70;
+        group.add(rail);
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * Math.PI * 2;
+          group.add(makeLine([
+            new THREE.Vector3(Math.cos(a) * 0.51, 1.55, Math.sin(a) * 0.51),
+            new THREE.Vector3(Math.cos(a) * 0.51, 1.70, Math.sin(a) * 0.51)
+          ], MAT.edgeInk));
+        }
+        // Boat landing ladder tubes
+        for (const dz of [-0.11, 0.11]) {
+          group.add(createStrutBetween(
+            new THREE.Vector3(-0.39, 0.55, dz),
+            new THREE.Vector3(-0.39, 1.52, dz),
+            0.024, MAT.dark
+          ));
+        }
+
+        // Upper tower
+        const upperTower = sketchMesh(new THREE.CylinderGeometry(0.13, 0.25, hubY - 1.65, 22), MAT.body, 30);
+        upperTower.position.y = 1.65 + (hubY - 1.65) / 2;
+        group.add(upperTower);
+
+        const head = new THREE.Group();
+        head.position.set(0, hubY, 0);
+        head.add(buildNacelle(1.08, 0.36, 0.38));
+        const rotor = buildHAWTRotor(3, 1.92, { hubR: 0.15, spinnerLen: 0.38, rootChord: 0.21, tipChord: 0.055 });
+        rotor.position.x = -0.34;
+        head.add(rotor);
+
+        const sweep = makeCircleLine(1.92, 72, MAT.edgeDash, true);
+        sweep.rotation.z = Math.PI / 2;
+        sweep.position.x = -0.34;
+        head.add(sweep);
+
+        group.add(head);
+
+        return {
+          group,
+          flowSpec: { type: "hawt", center: new THREE.Vector3(0, hubY, 0), radius: 1.92 },
+          update(dt, t, { omegaVis, ti, wind }) {
+            rotor.rotation.x += omegaVis * dt;
+            head.rotation.y = Math.sin(t * 0.55) * ti * 0.42 * Math.min(1, wind / 6);
+            water.userData.updateWaves(t, wind);
+          }
+        };
+      },
+
+      // 6. Floating Semi-Submersible HAWT (OC4 DeepCwind style)
+      "floating-semisub-hawt"() {
+        const group = new THREE.Group();
+        const waterY = 0.72;
+        const water = buildWaterPlane(waterY, 3.6);
+        group.add(water);
+
+        // Floating platform assembly (pitches & heaves gently)
+        const floater = new THREE.Group();
+        const colR = 1.52;
+        const colPositions = [];
+        for (let i = 0; i < 3; i++) {
+          const a = (i / 3) * Math.PI * 2 + Math.PI / 6;
+          const x = Math.cos(a) * colR;
+          const z = Math.sin(a) * colR;
+          colPositions.push(new THREE.Vector3(x, 0, z));
+
+          // Buoyant outer column
+          const col = sketchMesh(new THREE.CylinderGeometry(0.28, 0.28, 1.05, 18), MAT.body, 26);
+          col.position.set(x, 0.68, z);
+          floater.add(col);
+
+          // Accent waterline band
+          const band = sketchMesh(new THREE.CylinderGeometry(0.295, 0.295, 0.14, 18), MAT.accent, 26);
+          band.position.set(x, 0.98, z);
+          floater.add(band);
+
+          // Submerged heave plate
+          const heave = sketchMesh(new THREE.CylinderGeometry(0.48, 0.48, 0.12, 20), MAT.dark, 24);
+          heave.position.set(x, 0.20, z);
+          floater.add(heave);
+
+          // Radial lower & upper braces to center column
+          floater.add(createStrutBetween(new THREE.Vector3(0, 0.26, 0), new THREE.Vector3(x, 0.26, z), 0.055, MAT.dark));
+          floater.add(createStrutBetween(new THREE.Vector3(0, 1.06, 0), new THREE.Vector3(x, 1.06, z), 0.042, MAT.body));
+          floater.add(createStrutBetween(new THREE.Vector3(0, 1.04, 0), new THREE.Vector3(x * 0.88, 0.28, z * 0.88), 0.032, MAT.body));
+
+          // Catenary mooring line down to seabed anchor
+          const mPts = [];
+          const ax = Math.cos(a) * 3.15;
+          const az = Math.sin(a) * 3.15;
+          for (let s = 0; s <= 14; s++) {
+            const u = s / 14;
+            const mx = x + (ax - x) * u;
+            const mz = z + (az - z) * u;
+            const my = 0.28 * (1 - u) * (1 - u) + 0.01 * u - Math.sin(u * Math.PI) * 0.08;
+            mPts.push(new THREE.Vector3(mx, Math.max(0.01, my), mz));
+          }
+          group.add(makeLine(mPts, MAT.edgeDashMuted, true));
+        }
+
+        // Outer perimeter pontoon triangle
+        for (let i = 0; i < 3; i++) {
+          const a = colPositions[i];
+          const b = colPositions[(i + 1) % 3];
+          floater.add(createStrutBetween(
+            new THREE.Vector3(a.x, 0.24, a.z),
+            new THREE.Vector3(b.x, 0.24, b.z),
+            0.048, MAT.dark
+          ));
+          floater.add(createStrutBetween(
+            new THREE.Vector3(a.x, 1.06, a.z),
+            new THREE.Vector3(b.x, 1.06, b.z),
+            0.032, MAT.body
+          ));
+        }
+
+        // Central column & tower
+        const centerCol = sketchMesh(new THREE.CylinderGeometry(0.24, 0.26, 1.12, 18), MAT.dark, 26);
+        centerCol.position.y = 0.68;
+        floater.add(centerCol);
+
+        const hubY = 3.55;
+        const tower = sketchMesh(new THREE.CylinderGeometry(0.12, 0.21, hubY - 1.2, 20), MAT.body, 28);
+        tower.position.y = 1.2 + (hubY - 1.2) / 2;
+        floater.add(tower);
+
+        const head = new THREE.Group();
+        head.position.set(0, hubY, 0);
+        head.add(buildNacelle(0.96, 0.32, 0.34));
+        const rotor = buildHAWTRotor(3, 1.72, { hubR: 0.14, spinnerLen: 0.34 });
+        rotor.position.x = -0.30;
+        head.add(rotor);
+
+        const sweep = makeCircleLine(1.72, 68, MAT.edgeDash, true);
+        sweep.rotation.z = Math.PI / 2;
+        sweep.position.x = -0.30;
+        head.add(sweep);
+
+        floater.add(head);
+        group.add(floater);
+
+        return {
+          group,
+          flowSpec: { type: "hawt", center: new THREE.Vector3(0, hubY, 0), radius: 1.72 },
+          update(dt, t, { omegaVis, ti, wind }) {
+            rotor.rotation.x += omegaVis * dt;
+            const sea = Math.min(1, wind / 10);
+            floater.position.y = Math.sin(t * 1.15) * 0.045 * sea;
+            floater.rotation.z = -0.025 * sea + Math.sin(t * 0.85) * 0.032 * sea; // slight thrust tilt + wave pitch
+            floater.rotation.x = Math.cos(t * 0.72) * 0.024 * sea;
+            head.rotation.y = Math.sin(t * 0.58) * ti * 0.45 * Math.min(1, wind / 6);
+            water.userData.updateWaves(t, wind);
+          }
+        };
+      },
+
+      // 7. Multi-Rotor Array (4-rotor lattice, Vestas-inspired)
+      "multi-rotor-array"() {
+        const group = new THREE.Group();
+        group.add(buildTower(3.9, 0.22, 0.13, 3));
+
+        const rotorCoords = [
+          new THREE.Vector3(0, 2.05, -1.28),
+          new THREE.Vector3(0, 2.05,  1.28),
+          new THREE.Vector3(0, 3.85, -1.08),
+          new THREE.Vector3(0, 3.85,  1.08)
+        ];
+
+        const spire = sketchMesh(new THREE.CylinderGeometry(0.05, 0.09, 0.58, 12), MAT.dark, 26);
+        spire.position.y = 4.18;
+        group.add(spire);
+
+        const rotors = [];
+        const rSub = 0.84;
+
+        rotorCoords.forEach((pos, idx) => {
+          const isUpper = idx >= 2;
+          const attachY = isUpper ? 3.55 : 1.75;
+          const guyTopY = isUpper ? 4.35 : 2.65;
+          // Main cantilevered truss arm (twin chords + diagonal)
+          group.add(createStrutBetween(new THREE.Vector3(0, attachY, 0), new THREE.Vector3(0, pos.y, pos.z), 0.045, MAT.dark));
+          group.add(createStrutBetween(new THREE.Vector3(0, attachY - 0.36, 0), new THREE.Vector3(0, pos.y - 0.12, pos.z), 0.028, MAT.body));
+          // Tension cable from mast above
+          group.add(makeLine([
+            new THREE.Vector3(0, guyTopY, 0),
+            new THREE.Vector3(0, pos.y + 0.08, pos.z * 0.92)
+          ], MAT.edgeInk));
+
+          // Compact nacelle + rotor (all upwind-facing, alternating counter-rotation)
+          const pod = new THREE.Group();
+          pod.position.copy(pos);
+          const nac = sketchMesh(new THREE.BoxGeometry(0.56, 0.20, 0.20), MAT.body, 22);
+          nac.position.x = 0.10;
+          pod.add(nac);
+
+          const flip = idx % 2 === 1;
+          const rMesh = buildHAWTRotor(3, rSub, { hubR: 0.09, spinnerLen: 0.20, reversePitch: flip });
+          rMesh.position.x = -0.20;
+          pod.add(rMesh);
+
+          const sweep = makeCircleLine(rSub, 48, MAT.edgeDash, true);
+          sweep.rotation.z = Math.PI / 2;
+          sweep.position.x = -0.20;
+          pod.add(sweep);
+
+          group.add(pod);
+          rotors.push({ mesh: rMesh, dir: flip ? -1 : 1 });
+        });
+
+        return {
+          group,
+          flowSpec: { type: "multi", center: new THREE.Vector3(0, 2.95, 0), radius: 1.9, rotors: rotorCoords, subR: rSub },
+          update(dt, t, { omegaVis }) {
+            rotors.forEach((r, i) => {
+              r.mesh.rotation.x += omegaVis * r.dir * (0.98 + (i % 2) * 0.04) * dt;
+            });
+          }
+        };
+      },
+
+      // 8. Helical Gorlov VAWT
+      "helical-gorlov-vawt"() {
+        const group = new THREE.Group();
+        const centerY = 2.55;
+        const h = 2.75;
+        const r = 1.02;
+
+        group.add(buildTower(1.05, 0.22, 0.16, 1));
+        const gen = sketchMesh(new THREE.CylinderGeometry(0.26, 0.28, 0.28, 20), MAT.dark, 24);
+        gen.position.y = 1.12;
+        group.add(gen);
+
+        const rotor = new THREE.Group();
+        rotor.position.y = centerY;
+
+        const shaft = sketchMesh(new THREE.CylinderGeometry(0.06, 0.06, h + 0.35, 14), MAT.dark, 28);
+        rotor.add(shaft);
+
+        const twist = Math.PI * (2 / 3); // 120° helical sweep
+        for (let i = 0; i < 3; i++) {
+          const phase = (i / 3) * Math.PI * 2;
+          const bGeom = createHelicalBlade(r, h, twist, 0.21, 0.18, 36, phase);
+          rotor.add(sketchMesh(bGeom, MAT.blade, 22));
+
+          // 3 radial struts per blade (bottom, mid, top)
+          for (const t of [0.06, 0.5, 0.94]) {
+            const y = (t - 0.5) * h;
+            const ang = phase + t * twist;
+            rotor.add(createStrutBetween(
+              new THREE.Vector3(0, y, 0),
+              new THREE.Vector3(Math.cos(ang) * r, y, Math.sin(ang) * r),
+              0.026, MAT.body
+            ));
+          }
+        }
+
+        // Subtle swept-cylinder ghost rings
+        for (const sy of [-h / 2, h / 2]) {
+          const ring = makeCircleLine(r, 64, MAT.edgeDash, true);
+          ring.position.y = sy;
+          rotor.add(ring);
+        }
+
+        group.add(rotor);
+
+        return {
+          group,
+          flowSpec: { type: "vawt", center: new THREE.Vector3(0, centerY, 0), radius: r, height: h },
+          update(dt, t, { omegaVis }) {
+            rotor.rotation.y += omegaVis * dt;
+          }
+        };
+      },
+
+      // 9. Eggbeater Troposkein Darrieus VAWT
+      "troposkein-darrieus"() {
+        const group = new THREE.Group();
+        const centerY = 2.45;
+        const h = 3.55;
+        const maxR = 1.48;
+
+        // Low generator plinth
+        const plinth = sketchMesh(new THREE.CylinderGeometry(0.42, 0.54, 0.42, 22), MAT.dark, 24);
+        plinth.position.y = 0.21;
+        group.add(plinth);
+        const housing = sketchMesh(new THREE.CylinderGeometry(0.26, 0.30, 0.30, 20), MAT.body, 24);
+        housing.position.y = 0.56;
+        group.add(housing);
+
+        const rotor = new THREE.Group();
+        rotor.position.y = centerY;
+
+        const torqueTube = sketchMesh(new THREE.CylinderGeometry(0.085, 0.085, h + 0.25, 16), MAT.body, 28);
+        rotor.add(torqueTube);
+
+        // Top & bottom hub collars
+        for (const sy of [-h / 2, h / 2]) {
+          const col = sketchMesh(new THREE.CylinderGeometry(0.16, 0.16, 0.16, 16), MAT.dark, 24);
+          col.position.y = sy;
+          rotor.add(col);
+        }
+
+        // 3 graceful curved troposkein blades
+        for (let i = 0; i < 3; i++) {
+          const phase = (i / 3) * Math.PI * 2;
+          const bGeom = createTroposkeinBlade(maxR, h, 0.18, 0.18, 36, phase);
+          rotor.add(sketchMesh(bGeom, MAT.blade, 22));
+        }
+
+        // Equator swept ring
+        const eqRing = makeCircleLine(maxR, 72, MAT.edgeDash, true);
+        rotor.add(eqRing);
+
+        group.add(rotor);
+
+        // Top bearing cap + 3 taut guy-wire cables to ground anchors
+        const topY = centerY + h / 2 + 0.16;
+        const cap = sketchMesh(new THREE.CylinderGeometry(0.11, 0.14, 0.14, 14), MAT.accent, 24);
+        cap.position.y = topY;
+        group.add(cap);
+
+        for (let i = 0; i < 3; i++) {
+          const a = (i / 3) * Math.PI * 2 + Math.PI / 6;
+          const ax = Math.cos(a) * 2.55;
+          const az = Math.sin(a) * 2.55;
+          group.add(makeLine([
+            new THREE.Vector3(0, topY + 0.04, 0),
+            new THREE.Vector3(ax, 0.05, az)
+          ], MAT.edgeSoft));
+          const anchor = sketchMesh(new THREE.BoxGeometry(0.18, 0.09, 0.18), MAT.dark, 22);
+          anchor.position.set(ax, 0.045, az);
+          group.add(anchor);
+        }
+
+        return {
+          group,
+          flowSpec: { type: "vawt", center: new THREE.Vector3(0, centerY, 0), radius: maxR * 0.92, height: h * 0.85 },
+          update(dt, t, { omegaVis }) {
+            rotor.rotation.y += omegaVis * dt;
+          }
+        };
+      },
+
+      // 10. Straight H-Darrieus VAWT
+      "straight-h-darrieus"() {
+        const group = new THREE.Group();
+        const centerY = 2.65;
+        const h = 2.45;
+        const r = 1.18;
+
+        group.add(buildTower(1.45, 0.24, 0.15, 1));
+        const gen = sketchMesh(new THREE.CylinderGeometry(0.24, 0.26, 0.26, 20), MAT.dark, 24);
+        gen.position.y = 1.52;
+        group.add(gen);
+
+        const rotor = new THREE.Group();
+        rotor.position.y = centerY;
+
+        const shaft = sketchMesh(new THREE.CylinderGeometry(0.065, 0.065, h * 0.92, 14), MAT.dark, 28);
+        rotor.add(shaft);
+
+        const bladeGeom = createStraightAirfoilBlade(h, 0.23, 0.18);
+        for (let i = 0; i < 3; i++) {
+          const a = (i / 3) * Math.PI * 2;
+          const bx = Math.cos(a) * r;
+          const bz = Math.sin(a) * r;
+
+          const blade = sketchMesh(bladeGeom, MAT.blade, 22);
+          blade.position.set(bx, 0, bz);
+          blade.rotation.y = -a + Math.PI / 2;
+          rotor.add(blade);
+
+          // Tiny endplate caps
+          for (const sy of [-h / 2, h / 2]) {
+            const plate = sketchMesh(new THREE.BoxGeometry(0.09, 0.025, 0.27), MAT.accent, 22);
+            plate.position.set(bx, sy, bz);
+            plate.rotation.y = -a;
+            rotor.add(plate);
+          }
+
+          // Twin horizontal streamlined H-struts
+          for (const sy of [-h * 0.26, h * 0.26]) {
+            const strut = sketchMesh(new THREE.BoxGeometry(r, 0.042, 0.11), MAT.body, 22);
+            strut.position.set(bx * 0.5, sy, bz * 0.5);
+            strut.rotation.y = -a;
+            rotor.add(strut);
+          }
+        }
+
+        const ringT = makeCircleLine(r, 64, MAT.edgeDash, true);
+        ringT.position.y = h / 2;
+        const ringB = makeCircleLine(r, 64, MAT.edgeDash, true);
+        ringB.position.y = -h / 2;
+        rotor.add(ringT, ringB);
+
+        group.add(rotor);
+
+        return {
+          group,
+          flowSpec: { type: "vawt", center: new THREE.Vector3(0, centerY, 0), radius: r, height: h },
+          update(dt, t, { omegaVis }) {
+            rotor.rotation.y += omegaVis * dt;
+          }
+        };
+      },
+
+      // 11. Hybrid Wind-Solar VAWT (integrated PV fins + top-cap)
+      "hybrid-wind-solar-vawt"() {
+        const group = new THREE.Group();
+        const centerY = 2.75;
+        const h = 2.15;
+        const r = 0.98;
+
+        // Octagonal base plinth & mast
+        const base = sketchMesh(new THREE.CylinderGeometry(0.62, 0.78, 0.20, 8), MAT.dark, 22);
+        base.position.y = 0.10;
+        group.add(base);
+        const mast = sketchMesh(new THREE.CylinderGeometry(0.18, 0.24, 1.55, 16), MAT.body, 26);
+        mast.position.y = 0.92;
+        group.add(mast);
+
+        // 4 angled lower PV solar wing-fins around mast
+        for (let i = 0; i < 4; i++) {
+          const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+          const finHolder = new THREE.Group();
+          finHolder.rotation.y = a;
+          const panel = new THREE.Group();
+          const pw = 0.56, ph = 1.05;
+          panel.add(sketchMesh(new THREE.BoxGeometry(pw, ph, 0.026), MAT.pv, 20, MAT.edgeInk));
+          addPVGrid(panel, pw, ph, 3, 5);
+          panel.position.set(0, 0.92, 0.56);
+          panel.rotation.x = -0.32; // tilted up to catch sky irradiance
+          finHolder.add(panel);
+          // Bracket arm
+          finHolder.add(createStrutBetween(new THREE.Vector3(0, 0.65, 0.20), new THREE.Vector3(0, 0.72, 0.52), 0.024, MAT.dark));
+          finHolder.add(createStrutBetween(new THREE.Vector3(0, 1.15, 0.18), new THREE.Vector3(0, 1.15, 0.44), 0.024, MAT.dark));
+          group.add(finHolder);
+        }
+
+        // Spinning helical/gentle-twist 3-blade rotor
+        const rotor = new THREE.Group();
+        rotor.position.y = centerY;
+        const shaft = sketchMesh(new THREE.CylinderGeometry(0.06, 0.06, h + 0.45, 14), MAT.dark, 28);
+        rotor.add(shaft);
+
+        const twist = Math.PI * 0.45;
+        for (let i = 0; i < 3; i++) {
+          const phase = (i / 3) * Math.PI * 2;
+          rotor.add(sketchMesh(createHelicalBlade(r, h, twist, 0.19, 0.18, 28, phase), MAT.blade, 22));
+          for (const t of [0.15, 0.85]) {
+            const y = (t - 0.5) * h;
+            const ang = phase + t * twist;
+            rotor.add(createStrutBetween(
+              new THREE.Vector3(0, y, 0),
+              new THREE.Vector3(Math.cos(ang) * r, y, Math.sin(ang) * r),
+              0.024
+            ));
+          }
+        }
+        group.add(rotor);
+
+        // Stationary circular PV solar top-cap canopy above rotor (slightly tilted)
+        const capGroup = new THREE.Group();
+        capGroup.position.set(0, centerY + h / 2 + 0.32, 0);
+        capGroup.rotation.z = 0.14;
+        const capDisc = sketchMesh(new THREE.CylinderGeometry(1.16, 1.12, 0.055, 12), MAT.pv, 18, MAT.edgeInk);
+        capGroup.add(capDisc);
+        const capRim = makeCircleLine(1.17, 12, MAT.edgeAccent);
+        capRim.position.y = 0.03;
+        capGroup.add(capRim);
+        // Radial & concentric PV cell lines on top-cap
+        const pvLineMat = new THREE.LineBasicMaterial({ color: PALETTE.teal, transparent: true, opacity: 0.55 });
+        for (let i = 0; i < 6; i++) {
+          const a = (i / 6) * Math.PI;
+          capGroup.add(makeLine([
+            new THREE.Vector3(Math.cos(a) * -1.12, 0.032, Math.sin(a) * -1.12),
+            new THREE.Vector3(Math.cos(a) * 1.12, 0.032, Math.sin(a) * 1.12)
+          ], pvLineMat));
+        }
+        for (const rr of [0.42, 0.78]) {
+          const cr = makeCircleLine(rr, 24, pvLineMat);
+          cr.position.y = 0.032;
+          capGroup.add(cr);
+        }
+        group.add(capGroup);
+
+        // 3 slim outer stanchions supporting stationary tilted top-cap
+        const capTilt = 0.14;
+        const capPivotY = centerY + h / 2 + 0.32;
+        for (let i = 0; i < 3; i++) {
+          const a = (i / 3) * Math.PI * 2;
+          const sx = Math.cos(a) * 1.08;
+          const sz = Math.sin(a) * 1.08;
+          const topY = capPivotY - 0.025 + Math.sin(capTilt) * sx;
+          group.add(createStrutBetween(
+            new THREE.Vector3(Math.cos(a) * 0.22, 1.56, Math.sin(a) * 0.22),
+            new THREE.Vector3(sx, 1.66, sz),
+            0.02, MAT.dark
+          ));
+          group.add(makeLine([
+            new THREE.Vector3(sx, 1.66, sz),
+            new THREE.Vector3(sx, topY, sz)
+          ], MAT.edgeSoft));
+        }
+
+        return {
+          group,
+          flowSpec: { type: "vawt", center: new THREE.Vector3(0, centerY, 0), radius: r, height: h },
+          update(dt, t, { omegaVis }) {
+            rotor.rotation.y += omegaVis * dt;
+          }
+        };
+      },
+
+      // 12. Rooftop Cowled Micro-VAWT
+      "rooftop-cowled-micro-vawt"() {
+        const group = new THREE.Group();
+
+        // Architectural rooftop deck & parapet edge (wind flows -X -> +X up over parapet)
+        const roof = sketchMesh(new THREE.BoxGeometry(3.8, 0.95, 3.4), MAT.dark, 20);
+        roof.position.set(0.45, 0.475, 0);
+        group.add(roof);
+
+        const parapet = sketchMesh(new THREE.BoxGeometry(0.32, 0.36, 3.44), MAT.body, 20);
+        parapet.position.set(-1.32, 1.13, 0);
+        group.add(parapet);
+
+        const coping = sketchMesh(new THREE.BoxGeometry(0.42, 0.08, 3.50), MAT.body, 20);
+        coping.position.set(-1.32, 1.34, 0);
+        group.add(coping);
+
+        // Micro-VAWT housing mounted directly behind parapet lip
+        const unit = new THREE.Group();
+        unit.position.set(-0.35, 0.95, 0);
+
+        const mount = sketchMesh(new THREE.BoxGeometry(1.45, 0.16, 1.85), MAT.body, 20);
+        mount.position.y = 0.08;
+        unit.add(mount);
+
+        const centerY = 1.25;
+        const h = 1.65;
+
+        // Top & bottom curved aerodynamic cowl plates (scooping wind from -X)
+        const cowlShape = new THREE.Shape();
+        cowlShape.moveTo(-1.05, -0.95);
+        cowlShape.quadraticCurveTo(-0.2, -0.68, 0.78, -0.78);
+        cowlShape.lineTo(0.78, 0.78);
+        cowlShape.quadraticCurveTo(-0.2, 0.68, -1.05, 0.95);
+        cowlShape.closePath();
+
+        const plateGeom = new THREE.ExtrudeGeometry(cowlShape, { depth: 0.08, bevelEnabled: false });
+        plateGeom.rotateX(Math.PI / 2);
+
+        const botCowl = sketchMesh(plateGeom, MAT.shroud, 20);
+        botCowl.position.y = centerY - h / 2;
+        const topCowl = sketchMesh(plateGeom, MAT.shroud, 20);
+        topCowl.position.y = centerY + h / 2 + 0.08;
+        unit.add(botCowl, topCowl);
+
+        // Twin curved side-cheek wind-catcher vanes (funneling -X wind inward)
+        for (const side of [-1, 1]) {
+          const cheekShape = new THREE.Shape();
+          cheekShape.moveTo(-1.02, side * 0.92);
+          cheekShape.quadraticCurveTo(-0.25, side * 0.56, 0.74, side * 0.72);
+          cheekShape.lineTo(0.74, side * 0.80);
+          cheekShape.quadraticCurveTo(-0.25, side * 0.65, -1.02, side * 1.00);
+          cheekShape.closePath();
+          const cGeom = new THREE.ExtrudeGeometry(cheekShape, { depth: h, bevelEnabled: false });
+          cGeom.rotateX(-Math.PI / 2);
+          const cheek = sketchMesh(cGeom, MAT.shroudGlass, 22, MAT.edgeInk);
+          cheek.position.y = centerY - h / 2;
+          unit.add(cheek);
+
+          // Accent intake edge
+          unit.add(makeLine([
+            new THREE.Vector3(-1.02, centerY - h / 2, side * 0.96),
+            new THREE.Vector3(-1.02, centerY + h / 2, side * 0.96)
+          ], MAT.edgeAccent));
+        }
+
+        // Internal compact 5-blade vertical drum rotor
+        const rotor = new THREE.Group();
+        rotor.position.set(0.02, centerY, 0);
+        const shaft = sketchMesh(new THREE.CylinderGeometry(0.05, 0.05, h + 0.08, 12), MAT.dark, 26);
+        rotor.add(shaft);
+
+        const bGeom = createStraightAirfoilBlade(h - 0.14, 0.22, 0.20);
+        for (let i = 0; i < 5; i++) {
+          const a = (i / 5) * Math.PI * 2;
+          const b = sketchMesh(bGeom, MAT.blade, 22);
+          b.position.set(Math.cos(a) * 0.44, 0, Math.sin(a) * 0.44);
+          b.rotation.y = -a + Math.PI * 0.42;
+          rotor.add(b);
+        }
+        for (const sy of [-h * 0.44, h * 0.44]) {
+          const disc = sketchMesh(new THREE.CylinderGeometry(0.52, 0.52, 0.03, 24), MAT.dark, 24);
+          disc.position.y = sy;
+          rotor.add(disc);
+        }
+        unit.add(rotor);
+
+        // Support legs from roof mount to bottom cowl
+        for (const sx of [-0.52, 0.52]) {
+          for (const sz of [-0.62, 0.62]) {
+            unit.add(createStrutBetween(
+              new THREE.Vector3(sx, 0.16, sz),
+              new THREE.Vector3(sx, centerY - h / 2 - 0.04, sz),
+              0.035, MAT.dark
+            ));
+          }
+        }
+
+        group.add(unit);
+
+        return {
+          group,
+          flowSpec: { type: "rooftop", center: new THREE.Vector3(-0.35, 2.2, 0), radius: 0.95, height: h },
+          update(dt, t, { omegaVis }) {
+            rotor.rotation.y += omegaVis * dt;
+          }
+        };
+      },
+
+      // 13. Savonius Dual-Scoop Drag VAWT (two-tier 90°-offset overlapping S-rotor)
+      "savonius-dual-scoop"() {
+        const group = new THREE.Group();
+        const centerY = 2.35;
+        const tierH = 1.32;
+        const scoopR = 0.54;
+        const overlap = 0.16;
+        const offset = scoopR - overlap;
+
+        // Sturdy pedestal base
+        const base = sketchMesh(new THREE.CylinderGeometry(0.55, 0.72, 0.20, 22), MAT.dark, 24);
+        base.position.y = 0.10;
+        group.add(base);
+        const ped = sketchMesh(new THREE.CylinderGeometry(0.20, 0.26, 0.78, 18), MAT.body, 26);
+        ped.position.y = 0.56;
+        group.add(ped);
+
+        const rotor = new THREE.Group();
+        rotor.position.y = centerY;
+
+        const shaft = sketchMesh(new THREE.CylinderGeometry(0.055, 0.055, tierH * 2 + 0.36, 14), MAT.dark, 28);
+        rotor.add(shaft);
+
+        const endR = scoopR * 2 - overlap + 0.08;
+        for (const sy of [-tierH, 0, tierH]) {
+          const plate = sketchMesh(new THREE.CylinderGeometry(endR, endR, 0.045, 36), MAT.body, 24);
+          plate.position.y = sy;
+          rotor.add(plate);
+          const rim = makeCircleLine(endR + 0.004, 48, sy === 0 ? MAT.edgeAccent : MAT.edgeInk);
+          rim.position.y = sy + 0.024;
+          rotor.add(rim);
+        }
+
+        const scoopGeom = createSavoniusScoop(scoopR, tierH - 0.05, 0.05);
+        // Lower tier
+        const tier1 = new THREE.Group();
+        tier1.position.y = -tierH / 2;
+        const a1 = sketchMesh(scoopGeom, MAT.blade, 20);
+        a1.position.x = offset;
+        const a2 = sketchMesh(scoopGeom, MAT.blade, 20);
+        a2.rotation.y = Math.PI;
+        a2.position.x = -offset;
+        tier1.add(a1, a2);
+        rotor.add(tier1);
+
+        // Upper tier rotated 90° to smooth dead-angle torque
+        const tier2 = new THREE.Group();
+        tier2.position.y = tierH / 2;
+        tier2.rotation.y = Math.PI / 2;
+        const b1 = sketchMesh(scoopGeom, MAT.blade, 20);
+        b1.position.x = offset;
+        const b2 = sketchMesh(scoopGeom, MAT.blade, 20);
+        b2.rotation.y = Math.PI;
+        b2.position.x = -offset;
+        tier2.add(b1, b2);
+        rotor.add(tier2);
+
+        group.add(rotor);
+
+        return {
+          group,
+          flowSpec: { type: "vawt", center: new THREE.Vector3(0, centerY, 0), radius: endR, height: tierH * 2 },
+          update(dt, t, { omegaVis }) {
+            rotor.rotation.y += omegaVis * dt;
+          }
+        };
+      },
+
+      // 14. Bladeless Vortex-Induced Vibration (VIV) Mast
+      "bladeless-viv-mast"() {
+        const group = new THREE.Group();
+
+        // Heavy bolted circular anchor base
+        const base = sketchMesh(new THREE.CylinderGeometry(0.68, 0.84, 0.22, 24), MAT.dark, 24);
+        base.position.y = 0.11;
+        group.add(base);
+
+        // Fixed lower stator housing with magnetic-tuning ring
+        const stator = sketchMesh(new THREE.CylinderGeometry(0.30, 0.42, 0.78, 22), MAT.body, 26);
+        stator.position.y = 0.58;
+        group.add(stator);
+
+        const magRing = sketchMesh(new THREE.CylinderGeometry(0.35, 0.35, 0.14, 24), MAT.accent, 24);
+        magRing.position.y = 0.96;
+        group.add(magRing);
+
+        // Pivot at flexure rod neck (y = 0.98)
+        const pivot = new THREE.Group();
+        pivot.position.y = 0.98;
+
+        // Exposed inner carbon-fiber flexure rod
+        const rod = sketchMesh(new THREE.CylinderGeometry(0.055, 0.065, 0.42, 12), MAT.dark, 28);
+        rod.position.y = 0.20;
+        pivot.add(rod);
+
+        // Iconic slender slightly-flared/tapered Vortex Bladeless outer mast
+        const mastProfile = [
+          new THREE.Vector2(0.001, 0.30),
+          new THREE.Vector2(0.24, 0.34),
+          new THREE.Vector2(0.28, 0.95),
+          new THREE.Vector2(0.32, 2.05),
+          new THREE.Vector2(0.35, 3.15),
+          new THREE.Vector2(0.31, 3.55),
+          new THREE.Vector2(0.18, 3.74),
+          new THREE.Vector2(0.001, 3.80)
+        ];
+        const mastGeom = new THREE.LatheGeometry(mastProfile, 28);
+        const mast = sketchMesh(mastGeom, MAT.body, 26, MAT.edgeInk);
+        pivot.add(mast);
+
+        // Subtle circumferential drafting contour rings along mast
+        for (const [ry, rr] of [[0.95, 0.284], [2.05, 0.324], [3.15, 0.354]]) {
+          const ring = makeCircleLine(rr, 36, MAT.edgeSoft);
+          ring.position.y = ry;
+          pivot.add(ring);
+        }
+
+        group.add(pivot);
+
+        // Dashed transverse oscillation envelope arc at mast tip (along Z, perpendicular to X wind)
+        const arcPts = [];
+        const arcR = 3.75;
+        for (let i = -10; i <= 10; i++) {
+          const a = (i / 10) * 0.22;
+          arcPts.push(new THREE.Vector3(0, 0.98 + Math.cos(a) * arcR, Math.sin(a) * arcR));
+        }
+        group.add(makeLine(arcPts, MAT.edgeDash, true));
+
+        let phase = 0;
+        return {
+          group,
+          flowSpec: { type: "viv", center: new THREE.Vector3(0, 2.75, 0), radius: 0.38, height: 3.5 },
+          getVivPhase: () => phase,
+          update(dt, t, { kin }) {
+            // Visually scaled shedding frequency so resonance reads clearly without strobing
+            const visOmega = Math.min(kin.omega * 0.42, 11.0);
+            phase += visOmega * dt;
+            // Lateral oscillation along Z (rotation around X axis)
+            pivot.rotation.x = Math.sin(phase) * kin.amp;
+            // Tiny streamwise drag deflection (+X = negative Z rotation)
+            pivot.rotation.z = -kin.amp * 0.14;
+          }
+        };
+      },
+
+      // 15. Toroidal Vortex-Magnus Turbine (360° Venturi-brim shroud + epicyclic spinning Magnus cylinders + contra-rotating helical core + PV crown collar)
+      "toroidal-vortex-magnus"() {
+        const group = new THREE.Group();
+        const centerY = 2.30;
+        const throatH = 2.02;
+
+        // ── Stepped octagonal anchor plinth & generator drum ──
+        const plinth = sketchMesh(new THREE.CylinderGeometry(0.92, 1.14, 0.22, 8), MAT.dark, 22);
+        plinth.position.y = 0.11;
+        group.add(plinth);
+
+        const baseStep = sketchMesh(new THREE.CylinderGeometry(0.62, 0.84, 0.14, 24), MAT.body, 26);
+        baseStep.position.y = 0.29;
+        group.add(baseStep);
+
+        const col = sketchMesh(new THREE.CylinderGeometry(0.32, 0.44, 0.56, 20), MAT.body, 28);
+        col.position.y = 0.64;
+        group.add(col);
+
+        const drum = sketchMesh(new THREE.CylinderGeometry(0.56, 0.48, 0.30, 28), MAT.dark, 26);
+        drum.position.y = 0.96;
+        group.add(drum);
+
+        const drumBand = sketchMesh(new THREE.CylinderGeometry(0.576, 0.576, 0.068, 28), MAT.accent, 26);
+        drumBand.position.y = 0.98;
+        group.add(drumBand);
+
+        // Anchor bolt dots around plinth bezel
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+          const bolt = sketchMesh(new THREE.CylinderGeometry(0.036, 0.036, 0.04, 6), MAT.body, 24);
+          bolt.position.set(Math.cos(a) * 0.92, 0.23, Math.sin(a) * 0.92);
+          group.add(bolt);
+        }
+
+        // 4 swept structural Y-struts supporting lower toroidal bell
+        for (let i = 0; i < 4; i++) {
+          const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+          group.add(createStrutBetween(
+            new THREE.Vector3(Math.cos(a) * 0.44, 0.92, Math.sin(a) * 0.44),
+            new THREE.Vector3(Math.cos(a) * 1.24, 1.19, Math.sin(a) * 1.24),
+            0.042, MAT.dark
+          ));
+        }
+
+        // ── Lower Hyperbolic Venturi Bell (y = 0.96 .. 1.36) ──
+        const lowerBellProfile = [
+          new THREE.Vector2(1.00, 1.32),
+          new THREE.Vector2(1.16, 1.29),
+          new THREE.Vector2(1.36, 1.21),
+          new THREE.Vector2(1.56, 1.12),
+          new THREE.Vector2(1.74, 1.05),
+          new THREE.Vector2(1.75, 0.98),
+          new THREE.Vector2(1.50, 1.01),
+          new THREE.Vector2(1.24, 1.10),
+          new THREE.Vector2(1.00, 1.22),
+          new THREE.Vector2(1.00, 1.32)
+        ];
+        const lowerBell = sketchMesh(new THREE.LatheGeometry(lowerBellProfile, 48), MAT.shroud, 22, MAT.edgeInk);
+        group.add(lowerBell);
+
+        const lowerLip = makeCircleLine(1.758, 72, MAT.edgeAccent);
+        lowerLip.position.y = 1.015;
+        group.add(lowerLip);
+
+        // ── Upper Hyperbolic Diffuser Crown + Flanged Vortex Brim (y = 3.28 .. 3.68) ──
+        const upperCrownProfile = [
+          new THREE.Vector2(1.00, 3.28),
+          new THREE.Vector2(1.00, 3.38),
+          new THREE.Vector2(1.24, 3.50),
+          new THREE.Vector2(1.50, 3.59),
+          new THREE.Vector2(1.79, 3.64),
+          new THREE.Vector2(1.80, 3.57),
+          new THREE.Vector2(1.56, 3.49),
+          new THREE.Vector2(1.36, 3.39),
+          new THREE.Vector2(1.16, 3.31),
+          new THREE.Vector2(1.00, 3.28)
+        ];
+        const upperCrown = sketchMesh(new THREE.LatheGeometry(upperCrownProfile, 48), MAT.shroud, 22, MAT.edgeInk);
+        group.add(upperCrown);
+
+        const upperBrimLip = makeCircleLine(1.806, 72, MAT.edgeAccent);
+        upperBrimLip.position.y = 3.605;
+        group.add(upperBrimLip);
+
+        // ── Integrated 12-Facet PV Solar Diffuser Collar (seated flush on upper crown bevel) ──
+        const pvRingProfile = [
+          new THREE.Vector2(1.24, 3.502),
+          new THREE.Vector2(1.74, 3.635),
+          new THREE.Vector2(1.74, 3.660),
+          new THREE.Vector2(1.24, 3.528),
+          new THREE.Vector2(1.24, 3.502)
+        ];
+        const pvCollar = sketchMesh(new THREE.LatheGeometry(pvRingProfile, 12), MAT.pv, 16, MAT.edgeInk);
+        group.add(pvCollar);
+
+        // Crisp slate-teal radial and ring PV cell division lines (aligned cleanly to 12-facet slope)
+        const pvGridMat = new THREE.LineBasicMaterial({ color: PALETTE.teal, transparent: true, opacity: 0.56 });
+        for (const t of [0.34, 0.67]) {
+          const rr = 1.24 + t * (1.74 - 1.24);
+          const yy = 3.528 + t * (3.660 - 3.528) + 0.004;
+          const ring = makeCircleLine(rr, 12, pvGridMat);
+          ring.position.y = yy;
+          group.add(ring);
+        }
+        for (let i = 0; i < 12; i++) {
+          const a = (i / 12) * Math.PI * 2;
+          group.add(makeLine([
+            new THREE.Vector3(Math.cos(a) * 1.245, 3.532, Math.sin(a) * 1.245),
+            new THREE.Vector3(Math.cos(a) * 1.735, 3.664, Math.sin(a) * 1.735)
+          ], pvGridMat));
+        }
+
+        // ── Elevated Ejector Suction-Slot Ring (jet-inspired boundary-layer booster) ──
+        const slotRingProfile = [
+          new THREE.Vector2(1.24, 3.80),
+          new THREE.Vector2(1.44, 3.84),
+          new THREE.Vector2(1.42, 3.89),
+          new THREE.Vector2(1.21, 3.85),
+          new THREE.Vector2(1.24, 3.80)
+        ];
+        const slotRing = sketchMesh(new THREE.LatheGeometry(slotRingProfile, 40), MAT.body, 22, MAT.edgeInk);
+        group.add(slotRing);
+        for (let i = 0; i < 6; i++) {
+          const a = (i / 6) * Math.PI * 2;
+          const fin = sketchMesh(new THREE.BoxGeometry(0.16, 0.30, 0.024), MAT.dark, 22);
+          fin.position.set(Math.cos(a) * 1.33, 3.69, Math.sin(a) * 1.33);
+          fin.rotation.y = -a;
+          group.add(fin);
+        }
+
+        // ── 10 Stationary Cambered Venturi-Swirl Stator Vanes ──
+        const vaneCount = 10;
+        const vaneGeom = createStraightAirfoilBlade(2.24, 0.30, 0.14);
+        for (let i = 0; i < vaneCount; i++) {
+          const a = (i / vaneCount) * Math.PI * 2;
+          const vane = sketchMesh(vaneGeom, MAT.shroudGlass, 22, MAT.edgeInk);
+          vane.position.set(Math.cos(a) * 1.34, centerY, Math.sin(a) * 1.34);
+          vane.rotation.y = -a + Math.PI * 0.23;
+          group.add(vane);
+        }
+
+        // ── Central Fixed Axle & Upper Bearing Dome Spider ──
+        const axle = sketchMesh(new THREE.CylinderGeometry(0.068, 0.068, 2.50, 16), MAT.dark, 28);
+        axle.position.y = 2.34;
+        group.add(axle);
+
+        const capHub = sketchMesh(new THREE.CylinderGeometry(0.28, 0.38, 0.20, 24), MAT.body, 26);
+        capHub.position.y = 3.55;
+        group.add(capHub);
+
+        const capTip = sketchMesh(new THREE.CylinderGeometry(0.08, 0.24, 0.14, 24), MAT.accent, 26);
+        capTip.position.y = 3.72;
+        group.add(capTip);
+
+        for (let i = 0; i < 5; i++) {
+          const a = (i / 5) * Math.PI * 2;
+          group.add(createStrutBetween(
+            new THREE.Vector3(Math.cos(a) * 0.26, 3.48, Math.sin(a) * 0.26),
+            new THREE.Vector3(Math.cos(a) * 1.06, 3.36, Math.sin(a) * 1.06),
+            0.028, MAT.dark
+          ));
+        }
+
+        // ── Outer Epicyclic Spinning Magnus-Cylinder Carousel (5 cylinders) ──
+        const carousel = new THREE.Group();
+        carousel.position.y = centerY;
+
+        const rOrb = 0.84;
+        const cylH = 1.66;
+        const cylR = 0.088;
+        const magnusCylinders = [];
+
+        // Upper & lower spoked carrier rings
+        for (const sy of [-cylH / 2 - 0.02, cylH / 2 + 0.02]) {
+          const ringGeo = new THREE.TorusGeometry(rOrb, 0.026, 10, 48);
+          ringGeo.rotateX(Math.PI / 2);
+          const ring = sketchMesh(ringGeo, MAT.dark, 30, MAT.edgeInk);
+          ring.position.y = sy;
+          carousel.add(ring);
+
+          const hub = sketchMesh(new THREE.CylinderGeometry(0.18, 0.18, 0.08, 20), MAT.body, 24);
+          hub.position.y = sy;
+          carousel.add(hub);
+
+          for (let i = 0; i < 5; i++) {
+            const a = (i / 5) * Math.PI * 2;
+            carousel.add(createStrutBetween(
+              new THREE.Vector3(0, sy, 0),
+              new THREE.Vector3(Math.cos(a) * rOrb, sy, Math.sin(a) * rOrb),
+              0.022, MAT.body
+            ));
+          }
+        }
+
+        const baseCylGeom = new THREE.CylinderGeometry(cylR, cylR, cylH, 20);
+        const fenceEndGeom = new THREE.CylinderGeometry(cylR * 1.88, cylR * 1.88, 0.022, 22);
+        const fenceMidGeom = new THREE.CylinderGeometry(cylR * 1.72, cylR * 1.72, 0.022, 22);
+
+        // Build reusable helical strake curve geometry around cylinder
+        function makeHelixLine(phase, mat) {
+          const pts = [];
+          const turns = 1.6;
+          const segs = 38;
+          for (let s = 0; s <= segs; s++) {
+            const u = s / segs;
+            const ang = phase + u * Math.PI * 2 * turns;
+            pts.push(new THREE.Vector3(
+              Math.cos(ang) * (cylR + 0.006),
+              (u - 0.5) * (cylH - 0.06),
+              Math.sin(ang) * (cylR + 0.006)
+            ));
+          }
+          return makeLine(pts, mat);
+        }
+
+        for (let i = 0; i < 5; i++) {
+          const a = (i / 5) * Math.PI * 2;
+          const pod = new THREE.Group();
+          pod.position.set(Math.cos(a) * rOrb, 0, Math.sin(a) * rOrb);
+
+          // Main Magnus cylinder body
+          pod.add(sketchMesh(baseCylGeom, MAT.blade, 26, MAT.edgeInk));
+
+          // 3 Thom boundary-layer fence discs (suppress tip leakage, boost CL)
+          const fBot = sketchMesh(fenceEndGeom, MAT.dark, 22, MAT.edgeInk);
+          fBot.position.y = -cylH / 2 + 0.02;
+          const fTop = sketchMesh(fenceEndGeom, MAT.dark, 22, MAT.edgeInk);
+          fTop.position.y = cylH / 2 - 0.02;
+          const fMid = sketchMesh(fenceMidGeom, MAT.accent, 22, MAT.edgeInk);
+          pod.add(fBot, fMid, fTop);
+
+          // Twin spiral boundary-layer strakes so local Magnus spin reads unmistakably
+          pod.add(makeHelixLine(0, MAT.edgeInk));
+          pod.add(makeHelixLine(Math.PI, MAT.edgeAccent));
+
+          // Top spindle pin
+          const pin = sketchMesh(new THREE.CylinderGeometry(0.024, 0.024, 0.14, 10), MAT.dark, 26);
+          pin.position.y = cylH / 2 + 0.04;
+          pod.add(pin);
+
+          carousel.add(pod);
+          magnusCylinders.push(pod);
+        }
+        group.add(carousel);
+
+        // ── Inner Coaxial Contra-Rotating Helical Swirl-Recovery Runner ──
+        const coreRotor = new THREE.Group();
+        coreRotor.position.y = centerY;
+
+        const coreH = 1.50;
+        const coreR = 0.43;
+        const coreSleeve = sketchMesh(new THREE.CylinderGeometry(0.11, 0.11, coreH, 16), MAT.dark, 26);
+        coreRotor.add(coreSleeve);
+
+        const coreTwist = -Math.PI * 0.72; // opposite helix hand for swirl recovery
+        for (let i = 0; i < 4; i++) {
+          const phase = (i / 4) * Math.PI * 2;
+          coreRotor.add(sketchMesh(
+            createHelicalBlade(coreR, coreH, coreTwist, 0.145, 0.16, 26, phase),
+            MAT.accent, 24, MAT.edgeInk
+          ));
+          for (const t of [0.14, 0.86]) {
+            const y = (t - 0.5) * coreH;
+            const ang = phase + t * coreTwist;
+            coreRotor.add(createStrutBetween(
+              new THREE.Vector3(0, y, 0),
+              new THREE.Vector3(Math.cos(ang) * coreR, y, Math.sin(ang) * coreR),
+              0.018, MAT.dark
+            ));
+          }
+        }
+        group.add(coreRotor);
+
+        // ── Downstream Toroidal Low-Pressure Wake Vortex Halo (dashed burnt sienna) ──
+        const wakeGroup = new THREE.Group();
+        wakeGroup.position.set(2.05, centerY, 0);
+        const haloOuter = makeCircleLine(1.28, 64, MAT.edgeDash, true);
+        haloOuter.rotation.z = Math.PI / 2;
+        const haloInner = makeCircleLine(0.86, 48, MAT.edgeDashMuted, true);
+        haloInner.rotation.z = Math.PI / 2;
+        haloInner.position.x = -0.18;
+        wakeGroup.add(haloOuter, haloInner);
+        group.add(wakeGroup);
+
+        return {
+          group,
+          flowSpec: { type: "toroidal-magnus", center: new THREE.Vector3(0, centerY, 0), radius: 1.72, height: throatH },
+          update(dt, t, { omegaVis, wind }) {
+            // Carousel orbits cleanly; each Magnus cylinder spins rapidly on its own axis; inner core counter-rotates
+            carousel.rotation.y += omegaVis * 0.42 * dt;
+            const cylSpin = omegaVis * 1.45 * dt;
+            for (const cyl of magnusCylinders) {
+              cyl.rotation.y += cylSpin;
+            }
+            coreRotor.rotation.y -= omegaVis * 0.78 * dt;
+
+            // Gentle breathing pulse on downstream wake vortex ring callout proportional to wind speed
+            const breath = 1.0 + Math.sin(t * (1.2 + wind * 0.14)) * 0.032 * Math.min(1, wind / 4);
+            wakeGroup.scale.set(1, breath, breath);
+          }
+        };
+      },
+
+      // 16. AeroLens Solar DAWT (flanged diffuser + rear stator + separate PV apron)
+      "aerolens-solar-dawt"() {
+        const group = new THREE.Group();
+        const hubY = 3.05;
+        const rotorR = 1.48;
+        const brimR = 1.78;
+        const towerH = hubY - brimR - 0.08;
+
+        group.add(buildTower(towerH, 0.25, 0.15, 2));
+        const yawRing = sketchMesh(new THREE.CylinderGeometry(0.30, 0.30, 0.10, 28), MAT.dark, 26);
+        yawRing.position.y = towerH + 0.04;
+        group.add(yawRing);
+        const yawMark = makeCircleLine(0.31, 48, MAT.edgeAccent);
+        yawMark.position.y = towerH + 0.10;
+        group.add(yawMark);
+
+        const head = new THREE.Group();
+        head.position.y = hubY;
+        head.add(buildNacelle(1.0, 0.30, 0.32));
+
+        // Closed flanged diffuser: inlet, throat, expansion and return wall.
+        const profile = [
+          new THREE.Vector2(1.58, -0.62),
+          new THREE.Vector2(1.48, -0.34),
+          new THREE.Vector2(1.44, -0.10),
+          new THREE.Vector2(1.60, 0.28),
+          new THREE.Vector2(brimR, 0.64),
+          new THREE.Vector2(brimR + 0.04, 0.68),
+          new THREE.Vector2(brimR + 0.04, 0.76),
+          new THREE.Vector2(1.72, 0.76),
+          new THREE.Vector2(1.52, 0.32),
+          new THREE.Vector2(1.38, -0.08),
+          new THREE.Vector2(1.43, -0.34),
+          new THREE.Vector2(1.53, -0.62),
+          new THREE.Vector2(1.58, -0.62)
+        ];
+        const ductGeometry = new THREE.LatheGeometry(profile, 56);
+        ductGeometry.rotateZ(-Math.PI / 2);
+        head.add(sketchMesh(ductGeometry, MAT.shroud, 20, MAT.edgeInk));
+
+        const inletRing = makeCircleLine(1.55, 72, MAT.edgeInk);
+        inletRing.rotation.z = Math.PI / 2;
+        inletRing.position.x = -0.62;
+        const brimRing = makeCircleLine(brimR + 0.025, 80, MAT.edgeAccent);
+        brimRing.rotation.z = Math.PI / 2;
+        brimRing.position.x = 0.72;
+        head.add(inletRing, brimRing);
+
+        const rotor = buildHAWTRotor(3, rotorR, {
+          hubR: 0.16, spinnerLen: 0.36, rootChord: 0.22, tipChord: 0.065
+        });
+        rotor.position.x = -0.24;
+        head.add(rotor);
+
+        // Six fixed rear stator vanes are separate from the rotating rotor.
+        const vaneGeometry = new THREE.BoxGeometry(0.42, 0.72, 0.055);
+        for (let i = 0; i < 6; i++) {
+          const a = (i / 6) * Math.PI * 2;
+          const vane = sketchMesh(vaneGeometry, MAT.shroudGlass, 22, MAT.edgeInk);
+          vane.position.set(0.48, Math.cos(a) * 1.02, Math.sin(a) * 1.02);
+          vane.rotation.x = a;
+          vane.rotation.y = 0.16;
+          head.add(vane);
+          head.add(createStrutBetween(
+            new THREE.Vector3(0.42, 0, 0),
+            new THREE.Vector3(0.58, Math.cos(a) * 1.62, Math.sin(a) * 1.62),
+            0.026, MAT.dark
+          ));
+        }
+
+        const rearRing = makeCircleLine(1.57, 64, MAT.edgeTeal, true);
+        rearRing.rotation.z = Math.PI / 2;
+        rearRing.position.x = 0.58;
+        head.add(rearRing);
+        group.add(head);
+
+        // Four 1.0 x 1.5 m panels make the separate 6 m² solar apron explicit.
+        const solarApron = new THREE.Group();
+        const panelWidth = 1.0;
+        const panelHeight = 1.5;
+        const panelGeometry = new THREE.BoxGeometry(panelWidth, panelHeight, 0.026);
+        for (const x of [-0.62, 0.62]) {
+          for (const z of [-1.55, 1.55]) {
+            const panel = new THREE.Group();
+            panel.position.set(x, 0.72, z);
+            panel.rotation.x = -Math.PI / 3;
+            panel.add(sketchMesh(panelGeometry, MAT.pv, 20, MAT.edgeInk));
+            addPVGrid(panel, panelWidth, panelHeight, 3, 5);
+            solarApron.add(panel);
+
+            for (const dx of [-0.38, 0.38]) {
+              solarApron.add(createStrutBetween(
+                new THREE.Vector3(x + dx, 0.05, z - 0.34),
+                new THREE.Vector3(x + dx, 0.72, z - 0.34),
+                0.025, MAT.dark
+              ));
+            }
+          }
+        }
+        group.add(solarApron);
+
+        return {
+          group,
+          flowSpec: { type: "dawt", center: new THREE.Vector3(0, hubY, 0), radius: brimR },
+          update(dt, t, { omegaVis, ti, wind }) {
+            rotor.rotation.x += omegaVis * dt;
+            head.rotation.y = Math.sin(t * 0.45) * ti * 0.10 * Math.min(1, wind / 6);
+          }
+        };
+      }
+    };
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // 8. Animated 3D GLSL Airflow Streamlines (Slate Teal #1E5F63)
+    // ─────────────────────────────────────────────────────────────────────────
+    const STREAM_VERT = /* glsl */ `
+      attribute float aT;
+      attribute float aPhase;
+      attribute float aSpeed;
+      attribute float aWake;
+      uniform float uTime;
+      uniform float uTurb;
+      uniform float uVivPhase;
+      uniform float uVivAmp;
+      uniform float uIsViv;
+      varying float vT;
+      varying float vPhase;
+      varying float vSpeed;
+      void main() {
+        vT = aT;
+        vPhase = aPhase;
+        vSpeed = aSpeed;
+        vec3 p = position;
+
+        // Subtle live turbulence ripples proportional to Turbulence Intensity
+        float turbAmp = uTurb * (0.04 + 0.14 * aWake);
+        p.y += sin(p.x * 2.1 - uTime * 3.4 + aPhase * 6.283) * turbAmp;
+        p.z += cos(p.x * 1.7 - uTime * 2.8 + aPhase * 9.42) * turbAmp;
+
+        // Alternating von Kármán vortex street behind Bladeless VIV mast
+        if (uIsViv > 0.5 && p.x > 0.0) {
+          float env = smoothstep(0.0, 1.1, p.x) * (1.0 - smoothstep(3.4, 5.4, p.x));
+          p.z += sin(p.x * 2.6 - uVivPhase) * (0.14 + uVivAmp * 1.65) * env * aWake;
+        }
+
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+      }
+    `;
+
+    const STREAM_FRAG = /* glsl */ `
+      precision highp float;
+      uniform vec3 uColor;
+      uniform float uTime;
+      uniform float uFlowSpeed;
+      uniform float uAlpha;
+      varying float vT;
+      varying float vPhase;
+      varying float vSpeed;
+      void main() {
+        float endFade = smoothstep(0.0, 0.12, vT) * (1.0 - smoothstep(0.86, 1.0, vT));
+        float cyc = fract(vT * 2.8 - uTime * uFlowSpeed * vSpeed + vPhase);
+        float streak = smoothstep(0.0, 0.12, cyc) * (1.0 - smoothstep(0.48, 0.72, cyc));
+        // Faint continuous drafting carrier + crisp moving ink pulse
+        float a = (0.13 + 0.62 * streak) * endFade * uAlpha;
+        if (a < 0.01) discard;
+        gl_FragColor = vec4(uColor, a);
+      }
+    `;
+
+    const streamUniforms = {
+      uColor: { value: new THREE.Color(PALETTE.teal) },
+      uTime: { value: 0 },
+      uFlowSpeed: { value: 0.45 },
+      uTurb: { value: 0.12 },
+      uAlpha: { value: 1.0 },
+      uVivPhase: { value: 0 },
+      uVivAmp: { value: 0 },
+      uIsViv: { value: 0 }
+    };
+
+    const streamMaterial = new THREE.ShaderMaterial({
+      vertexShader: STREAM_VERT,
+      fragmentShader: STREAM_FRAG,
+      uniforms: streamUniforms,
+      transparent: true,
+      depthWrite: false
+    });
+
+    const chevronMat = new THREE.LineBasicMaterial({ color: PALETTE.teal, transparent: true, opacity: 0.62 });
+
+    let streamlineGroup = null;
+
+    function buildStreamlines(spec) {
+      if (streamlineGroup) {
+        streamlineGroup.traverse((obj) => {
+          if (obj.geometry) obj.geometry.dispose();
+        });
+        scene.remove(streamlineGroup);
+      }
+      streamlineGroup = new THREE.Group();
+
+      const seeds = [];
+      const cy = spec.center.y;
+      const cz = spec.center.z;
+      const R = spec.radius;
+
+      if (spec.type === "multi") {
+        // 4 sub-streamtubes (one cluster per rotor) + 4 outer lines
+        for (const rc of spec.rotors) {
+          for (let i = 0; i < 4; i++) {
+            const a = (i / 4) * Math.PI * 2 + 0.4;
+            seeds.push({ y0: rc.y + Math.sin(a) * spec.subR * 0.55, z0: rc.z + Math.cos(a) * spec.subR * 0.55, ref: rc, rRef: spec.subR });
+          }
+        }
+        seeds.push({ y0: 2.95, z0: 0, ref: spec.center, rRef: 1.2 });
+        seeds.push({ y0: 4.9, z0: 0, ref: spec.center, rRef: 1.2 });
+      } else if (spec.type === "rooftop") {
+        for (let iz = -2; iz <= 2; iz++) {
+          for (let iy = 0; iy < 4; iy++) {
+            seeds.push({ y0: 1.05 + iy * 0.52, z0: iz * 0.42 });
+          }
+        }
+      } else if (spec.type === "toroidal-magnus") {
+        // 3 elevation banks covering lower Venturi bell, throat waist, and upper brim
+        const banks = [cy - 0.82, cy - 0.28, cy + 0.28, cy + 0.82, cy + 1.48];
+        banks.forEach((y0, bi) => {
+          const cols = bi === 4 ? 3 : 5;
+          const span = bi === 4 ? 1.15 : 1.88;
+          for (let iz = 0; iz < cols; iz++) {
+            const u = (iz / (cols - 1)) * 2 - 1;
+            seeds.push({ y0, z0: u * span });
+          }
+        });
+      } else if (spec.type === "vawt" || spec.type === "shrouded-vawt" || spec.type === "viv") {
+        const h = spec.height || 2.4;
+        const rows = 5;
+        const cols = spec.type === "viv" ? 5 : 5;
+        for (let iy = 0; iy < rows; iy++) {
+          const y0 = cy - h * 0.42 + (iy / (rows - 1)) * h * 0.84;
+          for (let iz = 0; iz < cols; iz++) {
+            const u = (iz / (cols - 1)) * 2 - 1;
+            const z0 = u * R * (spec.type === "viv" ? 2.4 : 1.25);
+            seeds.push({ y0, z0 });
+          }
+        }
+      } else {
+        // HAWT / DAWT / Contra: concentric streamtube rings
+        const rings = [0.34, 0.72, 1.12];
+        const counts = [5, 7, 8];
+        rings.forEach((rf, ri) => {
+          const n = counts[ri];
+          for (let i = 0; i < n; i++) {
+            const a = (i / n) * Math.PI * 2 + ri * 0.35;
+            const y0 = cy + Math.sin(a) * R * rf;
+            if (y0 < 0.35) continue;
+            seeds.push({ y0, z0: cz + Math.cos(a) * R * rf });
+          }
+        });
+      }
+
+      const samples = 76;
+      const xMin = -4.9;
+      const xMax = 4.9;
+
+      seeds.forEach((seed, idx) => {
+        const positions = [];
+        const aT = [];
+        const aPhase = [];
+        const aSpeed = [];
+        const aWake = [];
+        const phase = (idx * 0.317) % 1;
+        const refC = seed.ref || spec.center;
+        const refR = seed.rRef || R;
+        const dy0 = seed.y0 - refC.y;
+        const dz0 = seed.z0 - refC.z;
+        const r0 = Math.hypot(dy0, dz0);
+        const ang0 = Math.atan2(dy0, dz0);
+
+        for (let s = 0; s < samples; s++) {
+          const t = s / (samples - 1);
+          const x = xMin + t * (xMax - xMin);
+          const dx = x - refC.x;
+          let y = seed.y0;
+          let z = seed.z0;
+          let spd = 1.0;
+          let wake = 0.0;
+
+          if (spec.type === "hawt" || spec.type === "contra" || spec.type === "multi") {
+            // Betz streamtube expansion + helical wake swirl
+            const inTube = Math.exp(-Math.pow(r0 / (refR * 1.15), 2));
+            const expand = 1.0 + 0.24 * inTube * (0.5 + 0.5 * Math.tanh(dx * 0.85));
+            const swirlSign = spec.type === "contra"
+              ? Math.exp(-Math.pow(dx / 0.9, 2)) * 0.22 // swirl canceled after rear rotor
+              : (dx > 0 ? Math.min(1, dx / 2.2) * 0.52 : 0);
+            const ang = ang0 + swirlSign * inTube;
+            y = refC.y + Math.sin(ang) * r0 * expand;
+            z = refC.z + Math.cos(ang) * r0 * expand;
+            spd = 1.0 - 0.32 * inTube * (0.5 + 0.5 * Math.tanh(dx * 1.1));
+            wake = dx > 0 ? inTube * Math.min(1, dx / 1.5) : 0;
+          } else if (spec.type === "dawt") {
+            // Wind-Lens: converge strongly into throat, accelerate, then expand sharply past brim
+            const inside = r0 < refR * 0.78;
+            const pinch = Math.exp(-Math.pow((dx + 0.15) / 0.95, 2));
+            const post = 0.5 + 0.5 * Math.tanh((dx - 0.55) * 1.25);
+            let scale;
+            if (inside) {
+              scale = 1.0 - 0.24 * pinch + 0.36 * post;
+              spd = 1.0 + 0.55 * pinch - 0.22 * post;
+            } else {
+              // Outer flow deflected over flanged brim
+              const brimBump = Math.exp(-Math.pow((dx - 0.48) / 0.65, 2));
+              scale = 1.0 + 0.28 * brimBump + 0.12 * post;
+              spd = 1.0 + 0.18 * brimBump;
+            }
+            const swirl = inside && dx > -0.2 ? Math.min(1, (dx + 0.2) / 2.0) * 0.35 : 0;
+            y = refC.y + Math.sin(ang0 + swirl) * r0 * scale;
+            z = refC.z + Math.cos(ang0 + swirl) * r0 * scale;
+            wake = dx > 0.5 ? Math.min(1, (dx - 0.5) / 1.4) * (inside ? 0.8 : 1.0) : 0;
+          } else if (spec.type === "toroidal-magnus") {
+            // Strong Venturi-hourglass pinch, rapid throat acceleration, zero wake skew (swirl canceled by contra-rotating core), and gentle brim expansion
+            const overCrown = seed.y0 > cy + 1.25;
+            const gauss = Math.exp(-Math.pow(dx / 1.18, 2));
+            const near = Math.exp(-Math.pow(dz0 / (R * 1.08), 2));
+            const post = 0.5 + 0.5 * Math.tanh((dx - 0.95) * 1.15);
+            if (overCrown) {
+              // Ejector slot boundary-layer flow dipping down slightly then lifting past brim
+              y = seed.y0 + 0.22 * Math.exp(-Math.pow((dx + 0.05) / 1.1, 2)) - 0.14 * post;
+              z = dz0 * (1.0 - 0.10 * gauss);
+              spd = 1.0 + 0.36 * gauss;
+              wake = dx > 0.8 ? Math.min(1, (dx - 0.8) / 1.5) * 0.6 : 0;
+            } else {
+              const pinch = 1.0 - 0.36 * gauss * near;
+              const brimExpand = 1.0 + 0.18 * post * near;
+              z = dz0 * pinch * brimExpand;
+              // Vertical Venturi compression into waist
+              y = cy + (seed.y0 - cy) * (1.0 - 0.14 * gauss * near + 0.10 * post * near);
+              spd = 1.0 + 0.68 * gauss * near - 0.14 * post * near;
+              wake = dx > 0.9 ? near * Math.min(1, (dx - 0.9) / 1.6) * 0.45 : 0;
+            }
+          } else if (spec.type === "shrouded-vawt") {
+            // Funnel into Venturi stator, slight swirl, smooth wake
+            const gauss = Math.exp(-Math.pow(dx / 1.35, 2));
+            const near = Math.exp(-Math.pow(dz0 / (R * 1.2), 2));
+            const funnel = 1.0 - 0.26 * gauss * near;
+            const wakeSkew = dx > 0 ? Math.min(1, dx / 2.0) * 0.28 * near : 0;
+            z = dz0 * funnel + wakeSkew + (dx > 0 ? Math.sign(dz0 || 1) * 0.16 * near * Math.min(1, dx / 2.2) : 0);
+            y = seed.y0 + (seed.y0 - cy) * (-0.08 * gauss * near);
+            spd = 1.0 + 0.38 * gauss * near - (dx > 0 ? 0.25 * near : 0);
+            wake = dx > 0.6 ? near * Math.min(1, (dx - 0.6) / 1.5) : 0;
+          } else if (spec.type === "vawt") {
+            // Potential-flow cylinder deflection + asymmetric wake skew
+            const dist2 = dx * dx + dz0 * dz0 + 0.35;
+            const deflect = (R * R * 0.42) / dist2;
+            const sgn = dz0 >= 0 ? 1 : -1;
+            const near = Math.exp(-Math.pow(dz0 / (R * 1.25), 2));
+            const skew = dx > 0 ? Math.min(1, dx / 2.2) * 0.30 * near : 0;
+            z = dz0 + sgn * deflect * Math.min(1, Math.abs(dz0) / (R * 0.5) + 0.25) + skew;
+            spd = 1.0 - (dx > 0 ? 0.30 * near * Math.min(1, dx / 1.2) : 0);
+            wake = dx > 0 ? near * Math.min(1, dx / 1.6) : 0;
+          } else if (spec.type === "rooftop") {
+            // Smooth updraft rising over parapet at x = -1.32 and accelerating into cowl
+            const step = 0.5 + 0.5 * Math.tanh((x + 1.48) * 1.45);
+            const heightAtten = Math.max(0.35, 1.0 - (seed.y0 - 1.0) * 0.24);
+            const crest = 0.20 * Math.exp(-Math.pow((x + 0.82) / 0.88, 2)) * heightAtten;
+            y = seed.y0 + 0.68 * step * heightAtten + crest;
+            const funnel = Math.exp(-Math.pow((x + 0.35) / 0.9, 2));
+            z = seed.z0 * (1.0 - 0.22 * funnel);
+            spd = 1.0 + 0.40 * funnel;
+            wake = x > 0.3 ? Math.min(1, (x - 0.3) / 1.5) * 0.75 : 0;
+          } else if (spec.type === "viv") {
+            // Split smoothly around slender cylinder; vertex shader adds live von Kármán wave
+            const dist2 = dx * dx + dz0 * dz0 + 0.14;
+            const sgn = dz0 >= 0 ? 1 : -1;
+            const deflect = (R * R * 1.15) / dist2;
+            z = dz0 + sgn * deflect * 0.65;
+            const near = Math.exp(-Math.pow(dz0 / (R * 2.1), 2));
+            spd = 1.0 - (dx > 0 ? 0.18 * near : 0);
+            wake = near;
+          }
+
+          y = Math.max(0.14, y);
+          positions.push(x, y, z);
+          aT.push(t);
+          aPhase.push(phase);
+          aSpeed.push(spd);
+          aWake.push(wake);
+        }
+
+        const geom = new THREE.BufferGeometry();
+        geom.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+        geom.setAttribute("aT", new THREE.Float32BufferAttribute(aT, 1));
+        geom.setAttribute("aPhase", new THREE.Float32BufferAttribute(aPhase, 1));
+        geom.setAttribute("aSpeed", new THREE.Float32BufferAttribute(aSpeed, 1));
+        geom.setAttribute("aWake", new THREE.Float32BufferAttribute(aWake, 1));
+
+        const line = new THREE.Line(geom, streamMaterial);
+        line.renderOrder = 2;
+        streamlineGroup.add(line);
+
+        // Add one crisp static drafting chevron on a subset of upstream lines
+        if (idx % 3 === 0) {
+          const ci = 14;
+          const p0 = new THREE.Vector3(positions[ci * 3], positions[ci * 3 + 1], positions[ci * 3 + 2]);
+          const p1 = new THREE.Vector3(positions[(ci + 2) * 3], positions[(ci + 2) * 3 + 1], positions[(ci + 2) * 3 + 2]);
+          const dir = p1.clone().sub(p0).normalize();
+          const side = new THREE.Vector3(0, 1, 0).cross(dir).normalize();
+          const tip = p1;
+          const left = tip.clone().addScaledVector(dir, -0.13).addScaledVector(side, 0.055);
+          const right = tip.clone().addScaledVector(dir, -0.13).addScaledVector(side, -0.055);
+          streamlineGroup.add(makeLine([left, tip, right], chevronMat));
+        }
+      });
+
+      streamUniforms.uIsViv.value = spec.type === "viv" ? 1.0 : 0.0;
+      scene.add(streamlineGroup);
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // 9. State, Caching, UI Binding & Live Ranking
+    // ─────────────────────────────────────────────────────────────────────────
+    const state = {
+      wind: 8.5,
+      ti: 0.12,
+      playing: true,
+      sortKey: "aep",
+      sortDir: "desc",
+      selectedId: "aerolens-solar-dawt",
+      results: [],
+      modelCache: new Map(),
+      activeModel: null,
+      camTween: null
+    };
+
+    const el = {
+      plateRank: document.getElementById("plate-rank"),
+      plateIndex: document.getElementById("plate-index"),
+      plateName: document.getElementById("plate-name"),
+      plateMech: document.getElementById("plate-mechanism"),
+      modelNote: document.getElementById("model-note"),
+      modelNoteStatus: document.getElementById("model-note-status"),
+      modelNoteEnergy: document.getElementById("model-note-energy"),
+      archetypeCount: document.getElementById("archetype-count"),
+      flowKeyLabel: document.getElementById("flow-key-label"),
+      telPower: document.getElementById("tel-power"),
+      telCp: document.getElementById("tel-cp"),
+      telRpm: document.getElementById("tel-rpm"),
+      telRpmLabel: document.getElementById("tel-rpm-label"),
+      telScore: document.getElementById("tel-score"),
+      windSlider: document.getElementById("wind-slider"),
+      windVal: document.getElementById("wind-val"),
+      tiSlider: document.getElementById("ti-slider"),
+      tiVal: document.getElementById("ti-val"),
+      playBtn: document.getElementById("play-btn"),
+      playGlyph: document.getElementById("play-glyph"),
+      playText: document.getElementById("play-text"),
+      resetBtn: document.getElementById("reset-btn"),
+      rankerList: document.getElementById("ranker-list"),
+      weibullNote: document.getElementById("weibull-note"),
+      sortBtns: Array.from(document.querySelectorAll(".sort-btn"))
+    };
+
+    const turbineRoot = new THREE.Group();
+    scene.add(turbineRoot);
+
+    function getOrBuildModel(id) {
+      if (!state.modelCache.has(id)) {
+        const built = BUILDERS[id]();
+        state.modelCache.set(id, built);
+      }
+      return state.modelCache.get(id);
+    }
+
+    function startCameraTween(posArr, targetArr, duration = 0.65) {
+      state.camTween = {
+        elapsed: 0,
+        duration,
+        fromPos: camera.position.clone(),
+        toPos: new THREE.Vector3(...posArr),
+        fromTarget: controls.target.clone(),
+        toTarget: new THREE.Vector3(...targetArr)
+      };
+    }
+
+    function selectTurbine(id, tweenCam = true) {
+      state.selectedId = id;
+      const arch = ARCHETYPES.find((a) => a.id === id);
+      if (!arch) return;
+      resize();
+
+      if (state.activeModel) {
+        turbineRoot.remove(state.activeModel.group);
+      }
+      const model = getOrBuildModel(id);
+      state.activeModel = model;
+      turbineRoot.add(model.group);
+
+      // Hide flat ground datum ring when offshore water plane or rooftop block occupies base
+      const hideDatum = id === "offshore-monopile-hawt" || id === "floating-semisub-hawt" || id === "rooftop-cowled-micro-vawt";
+      datumRing.visible = !hideDatum;
+      datumInner.visible = !hideDatum;
+
+      buildStreamlines(model.flowSpec);
+
+      if (tweenCam) {
+        startCameraTween(arch.camera.pos, arch.camera.target, 0.62);
+      }
+
+      updatePlateAndTelemetry();
+      updateRankerSelection();
+    }
+
+    function formatPower(watts) {
+      return Math.round(watts).toLocaleString("en-US");
+    }
+
+    function formatEnergy(wh) {
+      return Math.round(wh / 1000).toLocaleString("en-US");
+    }
+
+    function updateModelNote(arch, aep) {
+      const isConcept = arch.modelStatus === "concept";
+      const isReference = arch.modelStatus === "rejected-reference";
+      el.modelNote.hidden = !isConcept && !isReference;
+      el.modelNote.classList.toggle("is-reference", isReference);
+      if (isConcept) {
+        const pvAnnual = (arch.pvWatts || 0) * 8760;
+        const windAnnual = Math.max(0, aep - pvAnnual);
+        el.modelNoteStatus.textContent = `CONCEPT TARGET · Cp ${arch.cpPeak.toFixed(3)} · PV ${formatPower(arch.pvWatts)} W · not validated`;
+        el.modelNoteEnergy.textContent = `AEP ${formatEnergy(aep)} kWh/yr = wind ${formatEnergy(windAnnual)} + PV ${formatEnergy(pvAnnual)} · illustrative`;
+      } else if (isReference) {
+        el.modelNoteStatus.textContent = "REJECTED REFERENCE · prior-art overlap noted in the research log";
+        el.modelNoteEnergy.textContent = "Unvalidated; cylinder spin and carousel drive losses are not modeled.";
+      }
+    }
+
+    function getSortedResults() {
+      const list = [...state.results];
+      const dir = state.sortDir === "desc" ? -1 : 1;
+      list.sort((a, b) => {
+        if (state.sortKey === "cp") return (a.cp - b.cp) * dir || (a.rank - b.rank);
+        if (state.sortKey === "power") return (a.power - b.power) * dir || (a.rank - b.rank);
+        return (a.score - b.score) * dir || (a.rank - b.rank);
+      });
+      return list;
+    }
+
+    function renderRanker() {
+      const sorted = getSortedResults();
+      const maxCp = Math.max(...state.results.map((r) => r.cp), 1e-6);
+      const maxPower = Math.max(...state.results.map((r) => r.power), 1e-6);
+      const frag = document.createDocumentFragment();
+
+      sorted.forEach((item) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "rank-item";
+        btn.dataset.id = item.arch.id;
+        if (item.arch.modelStatus === "concept") btn.title = "New concept target; modeled wind + solar AEP, not validated";
+        if (item.arch.modelStatus === "rejected-reference") btn.title = "Rejected reference: prior-art overlap and unmodeled spin/drive losses";
+        btn.setAttribute("role", "option");
+        const isSelected = item.arch.id === state.selectedId;
+        const isFirst = item.rank === 1;
+        if (isSelected) btn.classList.add("is-selected");
+        if (isFirst) btn.classList.add("is-first");
+        btn.setAttribute("aria-selected", String(isSelected));
+
+        const rankStr = String(item.rank).padStart(2, "0");
+        let metricText, barPct;
+        if (state.sortKey === "cp") {
+          metricText = `${item.cp.toFixed(3)}`;
+          barPct = maxCp > 1e-4 ? (item.cp / maxCp) * 100 : 0;
+        } else if (state.sortKey === "power") {
+          metricText = `${formatPower(item.power)} W`;
+          barPct = maxPower > 1e-4 ? (item.power / maxPower) * 100 : 0;
+        } else {
+          metricText = `${item.score.toFixed(1)}%`;
+          barPct = item.score;
+        }
+
+        btn.innerHTML = `
+          <div class="rank-row-top">
+            <span class="rank-left">
+              <span class="rank-num">${rankStr}</span>
+              <span class="rank-name">${item.arch.shortName}</span>
+            </span>
+            <span class="rank-score">${metricText}</span>
+          </div>
+          <div class="rank-bar-track" aria-hidden="true">
+            <div class="rank-bar-fill" style="width:${barPct.toFixed(1)}%"></div>
+          </div>
+        `;
+        btn.addEventListener("click", () => selectTurbine(item.arch.id, true));
+        frag.appendChild(btn);
+      });
+
+      el.rankerList.innerHTML = "";
+      el.rankerList.appendChild(frag);
+    }
+
+    function updateRankerSelection() {
+      const items = el.rankerList.querySelectorAll(".rank-item");
+      items.forEach((btn) => {
+        const sel = btn.dataset.id === state.selectedId;
+        btn.classList.toggle("is-selected", sel);
+        btn.setAttribute("aria-selected", String(sel));
+      });
+    }
+
+    function updatePlateAndTelemetry() {
+      const item = state.results.find((r) => r.arch.id === state.selectedId);
+      if (!item) return;
+      const { arch, cp, power, aep, score, rank, kin } = item;
+
+      el.plateRank.textContent = `RANK #${String(rank).padStart(2, "0")}`;
+      el.plateRank.classList.toggle("is-top", rank === 1);
+      el.plateIndex.textContent = `PLATE ${arch.plate} / ${ARCHETYPES.length}`;
+      el.plateName.textContent = arch.name;
+      el.plateMech.textContent = arch.mechanism;
+      el.plateMech.classList.toggle("is-concept", arch.modelStatus === "concept");
+      el.archetypeCount.textContent = `Comparative Monograph · ${ARCHETYPES.length} Archetypes`;
+      updateModelNote(arch, aep);
+
+      el.telPower.innerHTML = `${formatPower(power)}<span class="telemetry-unit">W</span>`;
+      el.telCp.innerHTML = `${cp.toFixed(3)}<span class="telemetry-unit">/ ${BETZ_LIMIT.toFixed(3)}</span>`;
+
+      if (arch.isVIV) {
+        el.telRpmLabel.textContent = "Oscillation";
+        el.telRpm.innerHTML = `${Math.round(kin.rpm)}<span class="telemetry-unit">cyc/min</span>`;
+      } else {
+        el.telRpmLabel.textContent = "Rotor Speed";
+        el.telRpm.innerHTML = `${Math.round(kin.rpm)}<span class="telemetry-unit">RPM</span>`;
+      }
+
+      el.telScore.innerHTML = `${score.toFixed(1)}<span class="telemetry-unit">%</span>`;
+
+      el.flowKeyLabel.textContent = `${state.wind.toFixed(1)} m/s · TI ${Math.round(state.ti * 100)}%`;
+      el.weibullNote.textContent = `k = ${weibullShape(state.ti).toFixed(2)}`;
+    }
+
+    function recompute() {
+      state.results = evaluateAll(state.wind, state.ti);
+      renderRanker();
+      updatePlateAndTelemetry();
+    }
+
+    function setPlaying(next) {
+      state.playing = next;
+      el.playBtn.setAttribute("aria-pressed", String(next));
+      el.playText.textContent = next ? "Pause" : "Play";
+      el.playGlyph.classList.toggle("is-play", !next);
+    }
+
+    // Event bindings
+    el.windSlider.addEventListener("input", () => {
+      state.wind = parseFloat(el.windSlider.value);
+      el.windVal.innerHTML = `${state.wind.toFixed(1)} <span>m/s</span>`;
+      recompute();
+    });
+
+    el.tiSlider.addEventListener("input", () => {
+      state.ti = parseFloat(el.tiSlider.value) / 100;
+      el.tiVal.innerHTML = `${Math.round(state.ti * 100)} <span>%</span>`;
+      recompute();
+    });
+
+    el.playBtn.addEventListener("click", () => setPlaying(!state.playing));
+
+    el.resetBtn.addEventListener("click", () => {
+      const arch = ARCHETYPES.find((a) => a.id === state.selectedId);
+      if (arch) startCameraTween(arch.camera.pos, arch.camera.target, 0.55);
+    });
+
+    const SORT_LABELS = { aep: "AEP %", cp: "Cₚ", power: "W" };
+    function syncSortLabels() {
+      el.sortBtns.forEach((b) => {
+        const key = b.dataset.sort;
+        const active = key === state.sortKey;
+        b.classList.toggle("is-active", active);
+        b.textContent = active ? `${SORT_LABELS[key]} ${state.sortDir === "desc" ? "↓" : "↑"}` : SORT_LABELS[key];
+      });
+    }
+    syncSortLabels();
+
+    el.sortBtns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const key = btn.dataset.sort;
+        if (state.sortKey === key) {
+          state.sortDir = state.sortDir === "desc" ? "asc" : "desc";
+        } else {
+          state.sortKey = key;
+          state.sortDir = "desc";
+        }
+        syncSortLabels();
+        renderRanker();
+      });
+    });
+
+    // Cancel camera tween if user grabs orbit controls
+    controls.addEventListener("start", () => { state.camTween = null; });
+
+    // Keyboard shortcuts
+    window.addEventListener("keydown", (e) => {
+      const tag = document.activeElement?.tagName;
+      if (tag === "INPUT") return;
+      if (e.code === "Space" && !e.repeat && tag !== "BUTTON") {
+        e.preventDefault();
+        setPlaying(!state.playing);
+      } else if (e.key.toLowerCase() === "r" && !e.metaKey && !e.ctrlKey) {
+        const arch = ARCHETYPES.find((a) => a.id === state.selectedId);
+        if (arch) startCameraTween(arch.camera.pos, arch.camera.target, 0.55);
+      } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        const sorted = getSortedResults();
+        const idx = sorted.findIndex((r) => r.arch.id === state.selectedId);
+        const nextIdx = (idx + (e.key === "ArrowDown" ? 1 : -1) + sorted.length) % sorted.length;
+        selectTurbine(sorted[nextIdx].arch.id, true);
+        const activeBtn = el.rankerList.querySelector(".rank-item.is-selected");
+        if (activeBtn) activeBtn.scrollIntoView({ block: "nearest" });
+      }
+    });
+
+    // Resize handling
+    function resize() {
+      const rect = viewport.getBoundingClientRect();
+      const w = Math.max(1, rect.width);
+      const h = Math.max(1, rect.height);
+      camera.aspect = w / h;
+      camera.fov = w < 600 && state.selectedId === "aerolens-solar-dawt" ? 42 : 34;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h, false);
+    }
+    new ResizeObserver(resize).observe(viewport);
+    window.addEventListener("resize", resize);
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // 10. Animation Loop
+    // ─────────────────────────────────────────────────────────────────────────
+    let simTime = 0;
+    let lastNow = performance.now();
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const rawDt = Math.min(0.05, Math.max(0, (now - lastNow) / 1000));
+      lastNow = now;
+
+      // Smooth camera reset/swap easing
+      if (state.camTween) {
+        const tw = state.camTween;
+        tw.elapsed += rawDt;
+        const u = Math.min(1, tw.elapsed / tw.duration);
+        const ease = 1 - Math.pow(1 - u, 3);
+        camera.position.lerpVectors(tw.fromPos, tw.toPos, ease);
+        controls.target.lerpVectors(tw.fromTarget, tw.toTarget, ease);
+        if (u >= 1) state.camTween = null;
+      }
+
+      controls.update();
+
+      const activeItem = state.results.find((r) => r.arch.id === state.selectedId);
+      const kin = activeItem ? activeItem.kin : { omega: 0, rpm: 0, amp: 0 };
+
+      if (state.playing) {
+        simTime += rawDt;
+        // Scale physical ω = λ_opt·V/R gracefully for clear 60fps legibility while preserving exact proportionality
+        const omegaVis = kin.omega * 0.28;
+        if (state.activeModel) {
+          state.activeModel.update(rawDt, simTime, {
+            omega: kin.omega,
+            omegaVis,
+            kin,
+            wind: state.wind,
+            ti: state.ti
+          });
+        }
+      }
+
+      // Update streamline shader uniforms
+      streamUniforms.uTime.value = simTime;
+      streamUniforms.uFlowSpeed.value = state.wind < 0.05 ? 0 : 0.08 + (state.wind / 15) * 0.72;
+      streamUniforms.uTurb.value = state.ti * Math.min(1, state.wind / 4);
+      streamUniforms.uAlpha.value = state.wind < 0.05 ? 0.15 : Math.min(1, 0.35 + state.wind / 6);
+      if (state.activeModel && state.activeModel.getVivPhase) {
+        streamUniforms.uVivPhase.value = state.activeModel.getVivPhase();
+        streamUniforms.uVivAmp.value = kin.amp;
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // 11. Initialize (select #1 ranked turbine at default 8.5 m/s, 12% TI)
+    // ─────────────────────────────────────────────────────────────────────────
+    if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setPlaying(false);
+    }
+
+    resize();
+    state.results = evaluateAll(state.wind, state.ti);
+    const topItem = state.results.find((r) => r.rank === 1) || state.results[0];
+    state.selectedId = topItem.arch.id;
+    renderRanker();
+    selectTurbine(state.selectedId, false);
+    camera.position.set(...topItem.arch.camera.pos);
+    controls.target.set(...topItem.arch.camera.target);
+    controls.update();
+
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>
