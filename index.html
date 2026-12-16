@@ -174,6 +174,21 @@
       text-overflow: ellipsis;
     }
 
+    .archetype-mechanism.is-concept { white-space: normal; }
+
+    .model-note {
+      margin: 7px 0 0;
+      max-width: 510px;
+      color: var(--teal);
+      font-size: 9px;
+      line-height: 1.45;
+      letter-spacing: 0.015em;
+    }
+
+    .model-note.is-reference { color: var(--sienna); }
+    .model-note span { display: block; }
+    .model-note strong { font-weight: 500; }
+
     /* ── Wind Direction Legend (top-right, minimal) ── */
     .flow-key {
       position: absolute;
@@ -721,10 +736,14 @@
         <p class="plate-meta">
           <span class="rank-tag is-top" id="plate-rank">RANK #01</span>
           <span class="plate-rule" aria-hidden="true"></span>
-          <span id="plate-index">PLATE 15 / 15</span>
+          <span id="plate-index">PLATE 16 / 16</span>
         </p>
-        <h1 class="archetype-title" id="plate-name">Toroidal Vortex-Magnus Turbine</h1>
-        <p class="archetype-mechanism" id="plate-mechanism">360° Venturi-brim shroud drives spinning Magnus cylinders and a contra-rotating core with zero yaw lag.</p>
+        <h1 class="archetype-title" id="plate-name">AeroLens Solar DAWT</h1>
+        <p class="archetype-mechanism is-concept" id="plate-mechanism">Yaw-tracked flanged diffuser, rear swirl-recovery stator and a separate 6 m² solar apron.</p>
+        <p class="model-note" id="model-note">
+          <span id="model-note-status"><strong>CONCEPT TARGET</strong> · Cp 0.541 · PV 184 W · not validated</span>
+          <span id="model-note-energy">Relative AEP includes wind + solar; figures are illustrative.</span>
+        </p>
       </header>
 
       <div class="flow-key" aria-hidden="true">
@@ -748,7 +767,7 @@
           <output class="telemetry-value" id="tel-rpm">0<span class="telemetry-unit">RPM</span></output>
         </div>
         <div class="telemetry-cell">
-          <span class="telemetry-label">Relative Score</span>
+          <span class="telemetry-label" title="AEP relative to the highest modeled total, including wind and solar where present">Relative AEP</span>
           <output class="telemetry-value is-accent" id="tel-score">100.0<span class="telemetry-unit">%</span></output>
         </div>
       </section>
@@ -761,7 +780,7 @@
     <!-- 25% Compact Ranker Sidebar -->
     <aside class="sidebar" aria-label="Efficiency ranker and wind controls">
       <div class="sidebar-brand">
-        <p class="brand-eyebrow">Comparative Monograph · 15 Archetypes</p>
+        <p class="brand-eyebrow" id="archetype-count">Comparative Monograph · 16 Archetypes</p>
         <h2 class="brand-title">Wind Turbine Atlas</h2>
       </div>
 
@@ -792,7 +811,7 @@
       </section>
 
       <div class="ranker-head">
-        <span class="ranker-title">Weibull AEP Rank</span>
+        <span class="ranker-title" title="Annual energy includes wind and solar where present; values are modeled, not validated">Weibull AEP · wind + PV</span>
         <div class="sort-group" role="group" aria-label="Sort ranking">
           <button class="sort-btn is-active" data-sort="aep" type="button" title="Sort by Weibull AEP Relative Score">AEP %</button>
           <button class="sort-btn" data-sort="cp" type="button" title="Sort by Effective Cp">Cₚ</button>
@@ -831,10 +850,32 @@
     const RHO = 1.225;          // kg/m³ (sea-level ISA)
     const A_REF = 10.0;         // m² standardized frontal reference area
     const R_EQ = Math.sqrt(A_REF / Math.PI); // ≈ 1.784 m equivalent disk radius
+    const BETZ_LIMIT = 0.593;   // reference benchmark, not a claim of a universal shrouded limit
+
+    // AeroLens is a concept target, not a measured/CFD result. The loss budget and
+    // solar assumptions are explicit so they can be changed without hiding the basis.
+    const AEROLENS_ASSUMPTIONS = {
+      idealCp: BETZ_LIMIT,
+      rotorCapture: 0.95,
+      drivetrainEfficiency: 0.97,
+      ductEfficiency: 0.99,
+      pvArea: 6.0,                // m², separate solar apron, not wind capture area
+      meanIrradiance: 180,        // W/m², illustrative 24-hour annual mean
+      pvEfficiency: 0.20,
+      pvSystemEfficiency: 0.85
+    };
+    const AEROLENS_CP = AEROLENS_ASSUMPTIONS.idealCp
+      * AEROLENS_ASSUMPTIONS.rotorCapture
+      * AEROLENS_ASSUMPTIONS.drivetrainEfficiency
+      * AEROLENS_ASSUMPTIONS.ductEfficiency;
+    const AEROLENS_PV = AEROLENS_ASSUMPTIONS.pvArea
+      * AEROLENS_ASSUMPTIONS.meanIrradiance
+      * AEROLENS_ASSUMPTIONS.pvEfficiency
+      * AEROLENS_ASSUMPTIONS.pvSystemEfficiency;
 
     // ─────────────────────────────────────────────────────────────────────────
-    // 2. 14 Wind Turbine Archetypes (Aerodynamic & Benchmark Parameters)
-    //    cpPeak is referenced to total frontal envelope A_REF (≤ Betz 0.593)
+    // 2. Wind Turbine Archetypes (Aerodynamic & Benchmark Parameters)
+    //    cpPeak is referenced to the frontal envelope A_REF; values are assumptions.
     //    yawGamma governs urban turbulence / yaw-lag loss on η_TI.
     // ─────────────────────────────────────────────────────────────────────────
     const ARCHETYPES = [
@@ -1093,7 +1134,26 @@
         radiusPhys: 1.38,
         pvWatts: 115, // integrated 12-facet PV diffuser crown collar (diurnal-equivalent on 10 m² envelope)
         isVIV: false,
+        modelStatus: "rejected-reference",
         camera: { pos: [-5.7, 3.9, 6.7], target: [0.1, 2.35, 0] }
+      },
+      {
+        id: "aerolens-solar-dawt",
+        plate: "16",
+        name: "AeroLens Solar DAWT",
+        shortName: "AeroLens Solar DAWT",
+        mechanism: "Yaw-tracked flanged diffuser, rear swirl-recovery stator and a separate 6 m² solar apron.",
+        cpPeak: AEROLENS_CP,
+        tsrOpt: 6.8,
+        cutIn: 1.8,
+        rated: 13.2,
+        cutOut: 26,
+        yawGamma: 0.10,
+        radiusPhys: 1.55,
+        pvWatts: AEROLENS_PV,
+        isVIV: false,
+        modelStatus: "concept",
+        camera: { pos: [-7.2, 4.4, 8.0], target: [0, 2.55, 0] }
       }
     ];
 
@@ -1207,7 +1267,7 @@
       });
 
       const maxAep = Math.max(...results.map((r) => r.aep), 1e-6);
-      // True AEP rank (1..14)
+      // AEP rank (1..ARCHETYPES.length); ties retain input order.
       const byAep = [...results].sort((a, b) => b.aep - a.aep);
       byAep.forEach((r, idx) => {
         r.rank = idx + 1;
@@ -1850,7 +1910,7 @@
     }
 
     // ─────────────────────────────────────────────────────────────────────────
-    // 7. All 14 Turbine Archetype Builders
+    // 7. Turbine Archetype Builders
     // ─────────────────────────────────────────────────────────────────────────
     const BUILDERS = {
       // 1. Shrouded Hybrid VAWT (Venturi stator + helical Darrieus + inner Savonius)
@@ -3211,6 +3271,117 @@
             wakeGroup.scale.set(1, breath, breath);
           }
         };
+      },
+
+      // 16. AeroLens Solar DAWT (flanged diffuser + rear stator + separate PV apron)
+      "aerolens-solar-dawt"() {
+        const group = new THREE.Group();
+        const hubY = 3.05;
+        const rotorR = 1.48;
+        const brimR = 1.78;
+        const towerH = hubY - brimR - 0.08;
+
+        group.add(buildTower(towerH, 0.25, 0.15, 2));
+        const yawRing = sketchMesh(new THREE.CylinderGeometry(0.30, 0.30, 0.10, 28), MAT.dark, 26);
+        yawRing.position.y = towerH + 0.04;
+        group.add(yawRing);
+        const yawMark = makeCircleLine(0.31, 48, MAT.edgeAccent);
+        yawMark.position.y = towerH + 0.10;
+        group.add(yawMark);
+
+        const head = new THREE.Group();
+        head.position.y = hubY;
+        head.add(buildNacelle(1.0, 0.30, 0.32));
+
+        // Closed flanged diffuser: inlet, throat, expansion and return wall.
+        const profile = [
+          new THREE.Vector2(1.58, -0.62),
+          new THREE.Vector2(1.48, -0.34),
+          new THREE.Vector2(1.44, -0.10),
+          new THREE.Vector2(1.60, 0.28),
+          new THREE.Vector2(brimR, 0.64),
+          new THREE.Vector2(brimR + 0.04, 0.68),
+          new THREE.Vector2(brimR + 0.04, 0.76),
+          new THREE.Vector2(1.72, 0.76),
+          new THREE.Vector2(1.52, 0.32),
+          new THREE.Vector2(1.38, -0.08),
+          new THREE.Vector2(1.43, -0.34),
+          new THREE.Vector2(1.53, -0.62),
+          new THREE.Vector2(1.58, -0.62)
+        ];
+        const ductGeometry = new THREE.LatheGeometry(profile, 56);
+        ductGeometry.rotateZ(-Math.PI / 2);
+        head.add(sketchMesh(ductGeometry, MAT.shroud, 20, MAT.edgeInk));
+
+        const inletRing = makeCircleLine(1.55, 72, MAT.edgeInk);
+        inletRing.rotation.z = Math.PI / 2;
+        inletRing.position.x = -0.62;
+        const brimRing = makeCircleLine(brimR + 0.025, 80, MAT.edgeAccent);
+        brimRing.rotation.z = Math.PI / 2;
+        brimRing.position.x = 0.72;
+        head.add(inletRing, brimRing);
+
+        const rotor = buildHAWTRotor(3, rotorR, {
+          hubR: 0.16, spinnerLen: 0.36, rootChord: 0.22, tipChord: 0.065
+        });
+        rotor.position.x = -0.24;
+        head.add(rotor);
+
+        // Six fixed rear stator vanes are separate from the rotating rotor.
+        const vaneGeometry = new THREE.BoxGeometry(0.42, 0.72, 0.055);
+        for (let i = 0; i < 6; i++) {
+          const a = (i / 6) * Math.PI * 2;
+          const vane = sketchMesh(vaneGeometry, MAT.shroudGlass, 22, MAT.edgeInk);
+          vane.position.set(0.48, Math.cos(a) * 1.02, Math.sin(a) * 1.02);
+          vane.rotation.x = a;
+          vane.rotation.y = 0.16;
+          head.add(vane);
+          head.add(createStrutBetween(
+            new THREE.Vector3(0.42, 0, 0),
+            new THREE.Vector3(0.58, Math.cos(a) * 1.62, Math.sin(a) * 1.62),
+            0.026, MAT.dark
+          ));
+        }
+
+        const rearRing = makeCircleLine(1.57, 64, MAT.edgeTeal, true);
+        rearRing.rotation.z = Math.PI / 2;
+        rearRing.position.x = 0.58;
+        head.add(rearRing);
+        group.add(head);
+
+        // Four 1.0 x 1.5 m panels make the separate 6 m² solar apron explicit.
+        const solarApron = new THREE.Group();
+        const panelWidth = 1.0;
+        const panelHeight = 1.5;
+        const panelGeometry = new THREE.BoxGeometry(panelWidth, panelHeight, 0.026);
+        for (const x of [-0.62, 0.62]) {
+          for (const z of [-1.55, 1.55]) {
+            const panel = new THREE.Group();
+            panel.position.set(x, 0.72, z);
+            panel.rotation.x = -Math.PI / 3;
+            panel.add(sketchMesh(panelGeometry, MAT.pv, 20, MAT.edgeInk));
+            addPVGrid(panel, panelWidth, panelHeight, 3, 5);
+            solarApron.add(panel);
+
+            for (const dx of [-0.38, 0.38]) {
+              solarApron.add(createStrutBetween(
+                new THREE.Vector3(x + dx, 0.05, z - 0.34),
+                new THREE.Vector3(x + dx, 0.72, z - 0.34),
+                0.025, MAT.dark
+              ));
+            }
+          }
+        }
+        group.add(solarApron);
+
+        return {
+          group,
+          flowSpec: { type: "dawt", center: new THREE.Vector3(0, hubY, 0), radius: brimR },
+          update(dt, t, { omegaVis, ti, wind }) {
+            rotor.rotation.x += omegaVis * dt;
+            head.rotation.y = Math.sin(t * 0.45) * ti * 0.10 * Math.min(1, wind / 6);
+          }
+        };
       }
     };
 
@@ -3528,7 +3699,7 @@
       playing: true,
       sortKey: "aep",
       sortDir: "desc",
-      selectedId: "toroidal-vortex-magnus",
+      selectedId: "aerolens-solar-dawt",
       results: [],
       modelCache: new Map(),
       activeModel: null,
@@ -3540,6 +3711,10 @@
       plateIndex: document.getElementById("plate-index"),
       plateName: document.getElementById("plate-name"),
       plateMech: document.getElementById("plate-mechanism"),
+      modelNote: document.getElementById("model-note"),
+      modelNoteStatus: document.getElementById("model-note-status"),
+      modelNoteEnergy: document.getElementById("model-note-energy"),
+      archetypeCount: document.getElementById("archetype-count"),
       flowKeyLabel: document.getElementById("flow-key-label"),
       telPower: document.getElementById("tel-power"),
       telCp: document.getElementById("tel-cp"),
@@ -3585,6 +3760,7 @@
       state.selectedId = id;
       const arch = ARCHETYPES.find((a) => a.id === id);
       if (!arch) return;
+      resize();
 
       if (state.activeModel) {
         turbineRoot.remove(state.activeModel.group);
@@ -3612,6 +3788,26 @@
       return Math.round(watts).toLocaleString("en-US");
     }
 
+    function formatEnergy(wh) {
+      return Math.round(wh / 1000).toLocaleString("en-US");
+    }
+
+    function updateModelNote(arch, aep) {
+      const isConcept = arch.modelStatus === "concept";
+      const isReference = arch.modelStatus === "rejected-reference";
+      el.modelNote.hidden = !isConcept && !isReference;
+      el.modelNote.classList.toggle("is-reference", isReference);
+      if (isConcept) {
+        const pvAnnual = (arch.pvWatts || 0) * 8760;
+        const windAnnual = Math.max(0, aep - pvAnnual);
+        el.modelNoteStatus.textContent = `CONCEPT TARGET · Cp ${arch.cpPeak.toFixed(3)} · PV ${formatPower(arch.pvWatts)} W · not validated`;
+        el.modelNoteEnergy.textContent = `AEP ${formatEnergy(aep)} kWh/yr = wind ${formatEnergy(windAnnual)} + PV ${formatEnergy(pvAnnual)} · illustrative`;
+      } else if (isReference) {
+        el.modelNoteStatus.textContent = "REJECTED REFERENCE · prior-art overlap noted in the research log";
+        el.modelNoteEnergy.textContent = "Unvalidated; cylinder spin and carousel drive losses are not modeled.";
+      }
+    }
+
     function getSortedResults() {
       const list = [...state.results];
       const dir = state.sortDir === "desc" ? -1 : 1;
@@ -3634,6 +3830,8 @@
         btn.type = "button";
         btn.className = "rank-item";
         btn.dataset.id = item.arch.id;
+        if (item.arch.modelStatus === "concept") btn.title = "New concept target; modeled wind + solar AEP, not validated";
+        if (item.arch.modelStatus === "rejected-reference") btn.title = "Rejected reference: prior-art overlap and unmodeled spin/drive losses";
         btn.setAttribute("role", "option");
         const isSelected = item.arch.id === state.selectedId;
         const isFirst = item.rank === 1;
@@ -3686,16 +3884,19 @@
     function updatePlateAndTelemetry() {
       const item = state.results.find((r) => r.arch.id === state.selectedId);
       if (!item) return;
-      const { arch, cp, power, score, rank, kin } = item;
+      const { arch, cp, power, aep, score, rank, kin } = item;
 
       el.plateRank.textContent = `RANK #${String(rank).padStart(2, "0")}`;
       el.plateRank.classList.toggle("is-top", rank === 1);
       el.plateIndex.textContent = `PLATE ${arch.plate} / ${ARCHETYPES.length}`;
       el.plateName.textContent = arch.name;
       el.plateMech.textContent = arch.mechanism;
+      el.plateMech.classList.toggle("is-concept", arch.modelStatus === "concept");
+      el.archetypeCount.textContent = `Comparative Monograph · ${ARCHETYPES.length} Archetypes`;
+      updateModelNote(arch, aep);
 
       el.telPower.innerHTML = `${formatPower(power)}<span class="telemetry-unit">W</span>`;
-      el.telCp.innerHTML = `${cp.toFixed(3)}<span class="telemetry-unit">/ 0.593</span>`;
+      el.telCp.innerHTML = `${cp.toFixed(3)}<span class="telemetry-unit">/ ${BETZ_LIMIT.toFixed(3)}</span>`;
 
       if (arch.isVIV) {
         el.telRpmLabel.textContent = "Oscillation";
@@ -3799,6 +4000,7 @@
       const w = Math.max(1, rect.width);
       const h = Math.max(1, rect.height);
       camera.aspect = w / h;
+      camera.fov = w < 600 && state.selectedId === "aerolens-solar-dawt" ? 42 : 34;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h, false);
     }

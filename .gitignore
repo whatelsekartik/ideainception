@@ -1,0 +1,6 @@
+__pycache__/
+*.py[cod]
+
+# Reproducible solver traces are generated locally; keep the PR focused on
+# summaries, convergence/sensitivity data, figures and source.
+research/simulation/results/traces/
