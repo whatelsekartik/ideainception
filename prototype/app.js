@@ -1,5 +1,5 @@
-import { number, escapeHtml, statusLabel, statusTone, safeUrl } from './data.mjs';
-import { SUBSYSTEMS, FACTORS, CAVEATS, STAGES, ENERGY, torqueTaus, energyBreakdown, caricatureSVG, torqueSVG, cpChartSVG, factorScatterSVG } from './magnus-graphics.mjs';
+import { number, escapeHtml, statusLabel, statusTone, safeUrl } from './data.mjs?v=2';
+import { SUBSYSTEMS, FACTORS, CAVEATS, STAGES, ENERGY, torqueTaus, energyBreakdown, caricatureSVG, torqueSVG, cpChartSVG, factorScatterSVG } from './magnus-graphics.mjs?v=2';
 
 const TABS = ['overview', 'magnus'];
 function parseRoute() { const [tab,id]=location.hash.slice(1).split('/'); return {tab:TABS.includes(tab)?tab:'overview',id:/^TZ-\d{3}$/.test(id||'')?id:null}; }
@@ -20,7 +20,9 @@ function downloadLink(path, label) { return `<a class="button button-small" href
 async function loadData(refresh = false) {
   if (refresh) { document.querySelector('#loading').hidden = false; view.innerHTML = ''; }
   const results = await Promise.allSettled(Object.entries(FILES).map(async ([key, [path, type]]) => {
-    const response = await fetch(new URL(path, location.href), { cache: 'no-store' });
+    const opts = { cache: 'no-store' };
+    try { opts.signal = AbortSignal.timeout(8000); } catch (e) { /* no timeout support */ }
+    const response = await fetch(new URL(path, location.href), opts);
     if (!response.ok) throw new Error(`${path}: HTTP ${response.status}`);
     const text = await response.text();
     return [key, type === 'json' ? JSON.parse(text) : text];
