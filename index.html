@@ -319,6 +319,22 @@
       letter-spacing: -0.01em;
     }
 
+    .prototype-link {
+      display: flex;
+      width: max-content;
+      align-items: center;
+      gap: 4px;
+      margin-top: 7px;
+      color: var(--teal);
+      font-size: 9px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      text-decoration: none;
+      border-bottom: 1px solid var(--teal);
+    }
+
+    .prototype-link:hover, .prototype-link:focus-visible { color: var(--sienna); border-color: var(--sienna); }
+
     /* Minimal Controls (2 sliders + 2 buttons) */
     .controls-block {
       padding: 14px 20px 15px;
@@ -782,6 +798,8 @@
       <div class="sidebar-brand">
         <p class="brand-eyebrow" id="archetype-count">Comparative Monograph · 16 Archetypes</p>
         <h2 class="brand-title">Wind Turbine Atlas</h2>
+        <a class="prototype-link" href="./prototype/">TURBINE ZERO research prototype ↗</a>
+        <a class="prototype-link" href="./prototype/#magnus">Plate 15 study · Vortex-Magnus Lens ↗</a>
       </div>
 
       <section class="controls-block" aria-label="Flow parameters">

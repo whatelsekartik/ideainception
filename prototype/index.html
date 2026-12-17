@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#F7F4EC">
+  <meta name="description" content="TURBINE ZERO Plate 15: an editorial and interactive study of the Toroidal Vortex-Magnus Turbine — pure-SVG caricature, physics labs, factor matrix and test plan.">
+  <title>TURBINE ZERO — Research Prototype</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23f7f4ec'/%3E%3Crect x='2' y='2' width='28' height='28' fill='none' stroke='%231e5f63'/%3E%3Ctext x='16' y='21' text-anchor='middle' font-family='monospace' font-size='13' fill='%231e5f63'%3ETZ%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./styles.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="topbar">
+    <a class="brand" href="./" aria-label="TURBINE ZERO prototype home">
+      <span class="brand-mark" aria-hidden="true">TZ</span>
+      <span><strong>TURBINE ZERO</strong><small>Research prototype</small></span>
+    </a>
+    <nav class="primary-nav" aria-label="Prototype sections">
+      <button class="nav-btn is-active" data-tab="overview" aria-current="page">Overview</button>
+      <button class="nav-btn" data-tab="magnus">Plate 15 study</button>
+    </nav>
+    <div class="topbar-actions">
+      <span class="data-status" id="data-status"><i></i> Loading local study</span>
+      <a class="button button-quiet" href="../">3D atlas ↗</a>
+    </div>
+  </header>
+
+  <main id="main" class="main" tabindex="-1">
+    <div id="loading" class="loading-card" role="status"><span class="spinner" aria-hidden="true"></span><div><strong>Loading the research archive</strong><p>Reading local CSV and report files. No external services are required.</p></div></div>
+    <div id="data-warning" class="warning" hidden></div>
+    <div id="view"></div>
+    <noscript><div class="warning">JavaScript is disabled. You can still open the <a href="../TURBINE_ZERO_TOROIDAL_MAGNUS_EDITORIAL.md">editorial Markdown</a> and the <a href="../">3D atlas</a>.</div></noscript>
+  </main>
+
+  <footer class="footer"><span>Vortex-Magnus Lens study · model-only evidence · not CFD/FSI or patent advice</span><span><a href="../TURBINE_ZERO_TOROIDAL_MAGNUS_EDITORIAL.md">Editorial</a> · <a href="../">Back to atlas</a></span></footer>
+</body>
+</html>
